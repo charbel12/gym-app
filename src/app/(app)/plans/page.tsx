@@ -28,7 +28,12 @@ export default async function PlansPage() {
       <PageHeader
         title="Plans & subscriptions"
         description="Catalog membership products and see who is on each plan"
-        action={<PlanForms />}
+        action={
+          <PlanForms
+            currency={settings.currency}
+            usdToLbpRate={settings.usdToLbpRate}
+          />
+        }
       />
 
       <div className="mb-6 overflow-hidden border border-[var(--sc-border)] bg-white">
@@ -61,7 +66,11 @@ export default async function PlansPage() {
                   <StatusBadge status={p.active ? "active" : "cancelled"} />
                 </TableCell>
                 <TableCell>
-                  <PlanForms plan={p} />
+                  <PlanForms
+                    plan={p}
+                    currency={settings.currency}
+                    usdToLbpRate={settings.usdToLbpRate}
+                  />
                 </TableCell>
               </TableRow>
             ))}

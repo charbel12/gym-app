@@ -191,6 +191,29 @@ export async function createPlanAction(formData: FormData) {
   return { ok: true };
 }
 
+export async function updatePlanAction(formData: FormData) {
+  const id = Number(formData.get("id"));
+  const name = String(formData.get("name") || "").trim();
+  const durationDays = Number(formData.get("durationDays"));
+  const priceCents = priceFromForm(formData, "price");
+  const classCreditsRaw = String(formData.get("classCredits") || "");
+  if (!id || !name || !durationDays) {
+    return { error: "Name and duration required" };
+  }
+  db.update(plans)
+    .set({
+      name,
+      description: String(formData.get("description") || "") || null,
+      durationDays,
+      priceCents,
+      classCredits: classCreditsRaw ? Number(classCreditsRaw) : null,
+    })
+    .where(eq(plans.id, id))
+    .run();
+  revalidateAll();
+  return { ok: true };
+}
+
 export async function togglePlanAction(formData: FormData) {
   const id = Number(formData.get("id"));
   const active = String(formData.get("active")) === "true";
