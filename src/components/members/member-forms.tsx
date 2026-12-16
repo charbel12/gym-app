@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { createMemberAction, updateMemberAction } from "@/lib/actions";
+import { formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,16 +24,30 @@ type Member = {
   status: string;
 };
 
+type PlanOption = {
+  id: number;
+  name: string;
+  durationDays: number;
+  priceCents: number;
+};
+
 export function MemberForms({
   mode,
   member,
+  plans = [],
+  currency = "USD",
+  usdToLbpRate = 89500,
 }: {
   mode: "create" | "edit";
   member?: Member;
+  plans?: PlanOption[];
+  currency?: string;
+  usdToLbpRate?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const money = { currency, usdToLbpRate };
 
   function onSubmit(formData: FormData) {
     setError(null);
@@ -65,7 +80,7 @@ export function MemberForms({
       >
         {mode === "create" ? "Add member" : "Edit member"}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {mode === "create" ? "Add member" : "Edit member"}
@@ -94,15 +109,57 @@ export function MemberForms({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="phone">Phone</Label>
+            <Label htmlFor="phone">Phone (WhatsApp)</Label>
             <Input
               id="phone"
               name="phone"
               defaultValue={member?.phone ?? ""}
               className="h-10"
+              placeholder="+961…"
             />
           </div>
-          {mode === "edit" ? (
+          {mode === "create" ? (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="planId">Plan</Label>
+                <select
+                  id="planId"
+                  name="planId"
+                  required
+                  className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
+                  defaultValue={plans[0]?.id ?? ""}
+                >
+                  {plans.length === 0 ? (
+                    <option value="">No active plans — create one first</option>
+                  ) : (
+                    plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.durationDays}d ·{" "}
+                        {formatMoney(p.priceCents, money)}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="method">Payment method</Label>
+                <select
+                  id="method"
+                  name="method"
+                  defaultValue="cash"
+                  className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="transfer">Transfer</option>
+                </select>
+                <p className="text-[11px] text-[var(--sc-subtle)]">
+                  Creates the member, starts the subscription, and records the
+                  first payment.
+                </p>
+              </div>
+            </>
+          ) : (
             <div className="space-y-1.5">
               <Label htmlFor="status">Status</Label>
               <select
@@ -116,7 +173,7 @@ export function MemberForms({
                 <option value="expired">Expired</option>
               </select>
             </div>
-          ) : null}
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="notes">Notes</Label>
             <Textarea
@@ -129,10 +186,14 @@ export function MemberForms({
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <Button
             type="submit"
-            disabled={pending}
+            disabled={pending || (mode === "create" && plans.length === 0)}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
-            {pending ? "Saving…" : "Save"}
+            {pending
+              ? "Saving…"
+              : mode === "create"
+                ? "Create & start plan"
+                : "Save"}
           </Button>
         </form>
       </DialogContent>

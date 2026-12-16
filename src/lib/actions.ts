@@ -93,8 +93,13 @@ function priceFromForm(formData: FormData, field = "price") {
 export async function createMemberAction(formData: FormData) {
   const fullName = String(formData.get("fullName") || "").trim();
   if (!fullName) return { error: "Name is required" };
+  const planIdRaw = String(formData.get("planId") || "").trim();
+  const planId = planIdRaw ? Number(planIdRaw) : 0;
+  const method = String(formData.get("method") || "cash");
   const ts = nowIso();
-  db.insert(members)
+
+  const member = db
+    .insert(members)
     .values({
       fullName,
       email: String(formData.get("email") || "") || null,
@@ -104,9 +109,43 @@ export async function createMemberAction(formData: FormData) {
       createdAt: ts,
       updatedAt: ts,
     })
-    .run();
+    .returning()
+    .get();
+
+  if (planId) {
+    const plan = db.select().from(plans).where(eq(plans.id, planId)).get();
+    if (!plan || !plan.active) {
+      return { error: "Selected plan is not available" };
+    }
+    const start = new Date();
+    const end = addDays(start, plan.durationDays);
+    const sub = db
+      .insert(subscriptions)
+      .values({
+        memberId: member.id,
+        planId: plan.id,
+        status: "active",
+        startDate: day(start),
+        endDate: day(end),
+        createdAt: ts,
+      })
+      .returning()
+      .get();
+    db.insert(payments)
+      .values({
+        memberId: member.id,
+        subscriptionId: sub.id,
+        amountCents: plan.priceCents,
+        method,
+        note: `${plan.name} · new`,
+        paidAt: ts,
+        createdAt: ts,
+      })
+      .run();
+  }
+
   revalidateAll();
-  return { ok: true };
+  return { ok: true, memberId: member.id };
 }
 
 export async function updateMemberAction(formData: FormData) {

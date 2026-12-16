@@ -12,7 +12,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { MemberForms } from "@/components/members/member-forms";
-import { ensureSeeded, listMembers, listSubscriptions } from "@/lib/queries";
+import {
+  ensureSeeded,
+  getSettings,
+  listMembers,
+  listPlans,
+  listSubscriptions,
+} from "@/lib/queries";
 
 export default async function MembersPage({
   searchParams,
@@ -23,18 +29,29 @@ export default async function MembersPage({
   const params = await searchParams;
   const members = listMembers(params.q);
   const subs = listSubscriptions();
+  const settings = getSettings();
+  const plans = listPlans(true);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   const selected = members.find((m) => m.id === selectedId) ?? null;
   const selectedSubs = selected
     ? subs.filter((s) => s.memberId === selected.id)
     : [];
 
+  const createForm = (
+    <MemberForms
+      mode="create"
+      plans={plans}
+      currency={settings.currency}
+      usdToLbpRate={settings.usdToLbpRate}
+    />
+  );
+
   return (
     <div>
       <PageHeader
         title="Members"
         description={`${members.length} shown · profiles, plans, and status`}
-        action={<MemberForms mode="create" />}
+        action={createForm}
       />
 
       <form className="mb-4 flex flex-col gap-2 sm:flex-row">
@@ -53,7 +70,7 @@ export default async function MembersPage({
         <div className="border border-[var(--sc-border)] bg-white p-8 text-center">
           <p className="text-[var(--sc-subtle)]">No members match that search.</p>
           <div className="mt-4">
-            <MemberForms mode="create" />
+            {createForm}
           </div>
         </div>
       ) : (
