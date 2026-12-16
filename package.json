@@ -7,7 +7,13 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 43127",
     "lint": "eslint",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "desktop:prepare": "node scripts/prepare-standalone.mjs",
+    "desktop:build": "npm run build && npm run desktop:prepare",
+    "electron:dev": "cross-env SPRING_CLUB_ELECTRON_DEV=1 SPRING_CLUB_DESKTOP=1 electron .",
+    "electron:preview": "npm run desktop:build && electron .",
+    "dist:win": "npm run desktop:build && node scripts/fetch-node-win.mjs && electron-builder --win nsis --x64",
+    "dist:win:dir": "npm run desktop:build && node scripts/fetch-node-win.mjs && electron-builder --win dir --x64"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -34,11 +40,69 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5"
+  },
+  "description": "Spring Club gym admin — members, plans, inventory, and revenue",
+  "author": "Spring Club",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "club.spring.admin",
+    "productName": "Spring Club Admin",
+    "copyright": "Copyright © Spring Club",
+    "directories": {
+      "output": "dist-desktop",
+      "buildResources": "electron"
+    },
+    "files": [
+      "electron/main.cjs",
+      "package.json",
+      "!**/node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop-bundle",
+        "to": "standalone",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "desktop-runtime/win-x64/node.exe",
+        "to": "runtime/node.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SpringClubAdmin-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Spring Club Admin"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    },
+    "npmRebuild": false
   }
 }

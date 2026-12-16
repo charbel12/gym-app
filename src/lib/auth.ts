@@ -18,13 +18,19 @@ export function verifyPassword(password: string) {
   return timingSafeEqual(expected, actual);
 }
 
+function cookieSecure() {
+  // Desktop Electron serves over http://127.0.0.1 — Secure cookies would never stick.
+  if (process.env.SPRING_CLUB_DESKTOP === "1") return false;
+  return process.env.NODE_ENV === "production";
+}
+
 export async function createSession() {
   const jar = await cookies();
   jar.set(COOKIE, hashPassword(getAdminPassword()), {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
   });
 }
 

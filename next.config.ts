@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Spring Club is a request-dynamic SQLite admin console (auth, Date, mutations).
   // Cache Components / Instant Navigations are a poor fit and surface DB insights.
   cacheComponents: false,
+  // Required for the Windows Electron installer (local Node server + native SQLite).
+  output: "standalone",
   serverExternalPackages: ["better-sqlite3"],
   turbopack: {
     rules: {

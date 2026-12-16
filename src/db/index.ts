@@ -4,12 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import * as schema from "./schema";
 
-const dataDir = path.join(process.cwd(), "data");
+const dataDir =
+  process.env.SPRING_CLUB_DATA_DIR || path.join(process.cwd(), "data");
 const dbPath = path.join(dataDir, "gym.sqlite");
 
 function createDb() {
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
+  if (!fs.existsSync(/*turbopackIgnore: true*/ dataDir)) {
+    fs.mkdirSync(/*turbopackIgnore: true*/ dataDir, { recursive: true });
   }
 
   const sqlite = new Database(dbPath);
