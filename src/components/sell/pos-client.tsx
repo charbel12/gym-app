@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { faCashRegister } from "@fortawesome/free-solid-svg-icons";
 import { completeSaleAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 
 type Product = {
@@ -157,6 +159,7 @@ export function PosClient({
           onClick={checkout}
           className="mt-3 h-10 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
+          <FaIcon icon={faCashRegister} />
           {pending ? "Recording…" : "Complete sale"}
         </Button>
       </div>

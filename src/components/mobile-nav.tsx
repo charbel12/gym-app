@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import {
+  faBars,
+  faBoxesStacked,
+  faCartShopping,
+  faCreditCard,
+  faGaugeHigh,
+  faUsers,
+  faWallet,
+} from "@fortawesome/free-solid-svg-icons";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -15,12 +24,12 @@ import { CurrencySwitcher } from "@/components/currency-switcher";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { href: "/", label: "Dashboard" },
-  { href: "/members", label: "Members" },
-  { href: "/plans", label: "Plans" },
-  { href: "/inventory", label: "Inventory" },
-  { href: "/sell", label: "Sell" },
-  { href: "/revenue", label: "Revenue" },
+  { href: "/", label: "Dashboard", icon: faGaugeHigh },
+  { href: "/members", label: "Members", icon: faUsers },
+  { href: "/plans", label: "Plans", icon: faCreditCard },
+  { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
+  { href: "/sell", label: "Sell", icon: faCartShopping },
+  { href: "/revenue", label: "Revenue", icon: faWallet },
 ];
 
 export function MobileNav({
@@ -51,7 +60,7 @@ export function MobileNav({
             />
           }
         >
-          <Menu className="size-4" />
+          <FaIcon icon={faBars} className="size-4" />
         </SheetTrigger>
         <SheetContent side="left" className="bg-[var(--sc-black)] text-white">
           <SheetHeader>
@@ -70,10 +79,11 @@ export function MobileNav({
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    "rounded px-2.5 py-2 text-sm font-medium text-[#b3b3b3]",
+                    "flex items-center gap-2 rounded px-2.5 py-2 text-sm font-medium text-[#b3b3b3]",
                     active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
                   )}
                 >
+                  <FaIcon icon={link.icon} className="size-3.5" />
                   {link.label}
                 </Link>
               );

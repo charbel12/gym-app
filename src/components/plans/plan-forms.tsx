@@ -2,11 +2,19 @@
 
 import { useState, useTransition } from "react";
 import {
+  faBan,
+  faCheck,
+  faFloppyDisk,
+  faPen,
+  faPlus,
+} from "@fortawesome/free-solid-svg-icons";
+import {
   createPlanAction,
   togglePlanAction,
   updatePlanAction,
 } from "@/lib/actions";
 import { usdCentsToDisplay } from "@/lib/money";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -133,6 +141,7 @@ export function PlanForms({
               <Button size="sm" variant="secondary" className="border" />
             }
           >
+            <FaIcon icon={faPen} />
             Edit
           </DialogTrigger>
           <DialogContent>
@@ -165,6 +174,7 @@ export function PlanForms({
                 disabled={pending}
                 className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
               >
+                <FaIcon icon={faFloppyDisk} />
                 {pending ? "Saving…" : "Save changes"}
               </Button>
             </form>
@@ -186,6 +196,7 @@ export function PlanForms({
             className="border"
             disabled={pending}
           >
+            <FaIcon icon={plan.active ? faBan : faCheck} />
             {plan.active ? "Deactivate" : "Activate"}
           </Button>
         </form>
@@ -200,6 +211,7 @@ export function PlanForms({
           <Button className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]" />
         }
       >
+        <FaIcon icon={faPlus} />
         Add plan
       </DialogTrigger>
       <DialogContent>
@@ -227,6 +239,7 @@ export function PlanForms({
             disabled={pending}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
+            <FaIcon icon={faPlus} />
             {pending ? "Saving…" : "Create plan"}
           </Button>
         </form>

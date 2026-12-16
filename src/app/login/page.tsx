@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { loginAction } from "@/lib/actions";
 import { isAuthenticated } from "@/lib/auth";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +54,7 @@ export default async function LoginPage({
           type="submit"
           className="h-9 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
+          <FaIcon icon={faRightToBracket} />
           Enter console
         </Button>
       </form>

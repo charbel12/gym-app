@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import {
+  faCheck,
+  faPlus,
+  faSliders,
+} from "@fortawesome/free-solid-svg-icons";
 import { adjustStockAction, createProductAction } from "@/lib/actions";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -39,6 +45,7 @@ export function InventoryForms({
           />
         }
       >
+        <FaIcon icon={mode === "create" ? faPlus : faSliders} />
         {mode === "create" ? "Add product" : "Adjust stock"}
       </DialogTrigger>
       <DialogContent>
@@ -112,6 +119,7 @@ export function InventoryForms({
               disabled={pending}
               className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
+              <FaIcon icon={faPlus} />
               {pending ? "Saving…" : "Create"}
             </Button>
           </form>
@@ -160,6 +168,7 @@ export function InventoryForms({
               disabled={pending}
               className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
+              <FaIcon icon={faCheck} />
               {pending ? "Saving…" : "Apply"}
             </Button>
           </form>

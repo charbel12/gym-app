@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { FaIcon } from "@/components/fa-icon";
 import { MemberForms } from "@/components/members/member-forms";
 import { SubscriptionActions } from "@/components/subscriptions/subscription-actions";
 import {
@@ -42,8 +44,9 @@ export default async function MemberDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/members"
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
             >
+              <FaIcon icon={faArrowLeft} />
               Back
             </Link>
             <div className="min-w-[8rem]">

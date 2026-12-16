@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { faArrowRight, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -62,6 +64,7 @@ export default async function MembersPage({
           className="h-10 max-w-sm bg-white"
         />
         <Button type="submit" variant="secondary" className="h-10 border bg-white">
+          <FaIcon icon={faMagnifyingGlass} />
           Search
         </Button>
       </form>
@@ -168,8 +171,9 @@ export default async function MembersPage({
               </div>
               <Link
                 href={`/members/${selected.id}`}
-                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
+                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
               >
+                <FaIcon icon={faArrowRight} />
                 Full detail
               </Link>
             </div>

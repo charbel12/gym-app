@@ -2,10 +2,18 @@
 
 import { useState, useTransition } from "react";
 import {
+  faCheck,
+  faIdCard,
+  faPlay,
+  faRotate,
+  faSnowflake,
+} from "@fortawesome/free-solid-svg-icons";
+import {
   assignSubscriptionAction,
   freezeSubscriptionAction,
   renewSubscriptionAction,
 } from "@/lib/actions";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,6 +66,7 @@ export function SubscriptionActions({
             disabled={pending}
             className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
+            <FaIcon icon={faRotate} />
             Renew
           </Button>
         </form>
@@ -70,7 +79,14 @@ export function SubscriptionActions({
         >
           <input type="hidden" name="subscriptionId" value={subscriptionId} />
           <input type="hidden" name="freeze" value={frozen ? "false" : "true"} />
-          <Button type="submit" size="sm" variant="secondary" className="border" disabled={pending}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="secondary"
+            className="border"
+            disabled={pending}
+          >
+            <FaIcon icon={frozen ? faPlay : faSnowflake} />
             {frozen ? "Unfreeze" : "Freeze"}
           </Button>
         </form>
@@ -88,6 +104,7 @@ export function SubscriptionActions({
           />
         }
       >
+        <FaIcon icon={faIdCard} />
         Assign plan
       </DialogTrigger>
       <DialogContent>
@@ -143,6 +160,7 @@ export function SubscriptionActions({
             disabled={pending}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
+            <FaIcon icon={faCheck} />
             {pending ? "Saving…" : "Assign & record payment"}
           </Button>
         </form>

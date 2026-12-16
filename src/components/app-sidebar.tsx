@@ -3,25 +3,27 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes,
-  CreditCard,
-  LayoutDashboard,
-  ShoppingCart,
-  Users,
-  Wallet,
-} from "lucide-react";
+  faBoxesStacked,
+  faCartShopping,
+  faCreditCard,
+  faGaugeHigh,
+  faRightFromBracket,
+  faUsers,
+  faWallet,
+} from "@fortawesome/free-solid-svg-icons";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { CurrencySwitcher } from "@/components/currency-switcher";
 
 const links = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/members", label: "Members", icon: Users },
-  { href: "/plans", label: "Plans", icon: CreditCard },
-  { href: "/inventory", label: "Inventory", icon: Boxes },
-  { href: "/sell", label: "Sell", icon: ShoppingCart },
-  { href: "/revenue", label: "Revenue", icon: Wallet },
+  { href: "/", label: "Dashboard", icon: faGaugeHigh },
+  { href: "/members", label: "Members", icon: faUsers },
+  { href: "/plans", label: "Plans", icon: faCreditCard },
+  { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
+  { href: "/sell", label: "Sell", icon: faCartShopping },
+  { href: "/revenue", label: "Revenue", icon: faWallet },
 ];
 
 export function AppSidebar({
@@ -48,7 +50,7 @@ export function AppSidebar({
         </p>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5">
-        {links.map(({ href, label, icon: Icon }) => {
+        {links.map(({ href, label, icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
@@ -61,7 +63,7 @@ export function AppSidebar({
                 active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
               )}
             >
-              <Icon className="size-3.5" />
+              <FaIcon icon={icon} className="size-3.5" />
               {label}
             </Link>
           );
@@ -83,8 +85,9 @@ export function AppSidebar({
           <Button
             type="submit"
             variant="ghost"
-            className="h-7 w-full justify-start px-0 text-[11px] text-[#777] hover:bg-transparent hover:text-white"
+            className="h-7 w-full justify-start gap-1.5 px-0 text-[11px] text-[#777] hover:bg-transparent hover:text-white"
           >
+            <FaIcon icon={faRightFromBracket} className="size-3" />
             Sign out
           </Button>
         </form>

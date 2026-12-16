@@ -1,8 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import {
+  faFloppyDisk,
+  faPen,
+  faPlus,
+  faUserPlus,
+} from "@fortawesome/free-solid-svg-icons";
 import { createMemberAction, updateMemberAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -78,6 +85,7 @@ export function MemberForms({
           />
         }
       >
+        <FaIcon icon={mode === "create" ? faPlus : faPen} />
         {mode === "create" ? "Add member" : "Edit member"}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -189,6 +197,7 @@ export function MemberForms({
             disabled={pending || (mode === "create" && plans.length === 0)}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
+            <FaIcon icon={mode === "create" ? faUserPlus : faFloppyDisk} />
             {pending
               ? "Saving…"
               : mode === "create"

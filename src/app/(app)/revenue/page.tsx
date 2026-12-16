@@ -1,4 +1,6 @@
+import { faFilter } from "@fortawesome/free-solid-svg-icons";
 import { PageHeader } from "@/components/page-header";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -63,6 +65,7 @@ export default async function RevenuePage({
           />
         </div>
         <Button type="submit" className="h-10 bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]">
+          <FaIcon icon={faFilter} />
           Apply
         </Button>
       </form>

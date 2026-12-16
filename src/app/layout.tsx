@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, Syne } from "next/font/google";
+import "@/lib/fontawesome";
 import "./globals.css";
 
 const dmSans = DM_Sans({

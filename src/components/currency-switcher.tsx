@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { faCheck } from "@fortawesome/free-solid-svg-icons";
 import {
   setDisplayCurrencyAction,
   setUsdToLbpRateAction,
 } from "@/lib/actions";
+import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -82,8 +84,9 @@ export function CurrencySwitcher({
             type="submit"
             disabled={pending}
             size="sm"
-            className="h-7 bg-[var(--sc-yellow)] px-2 text-[11px] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
+            className="h-7 gap-1 bg-[var(--sc-yellow)] px-2 text-[11px] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
+            <FaIcon icon={faCheck} className="size-3" />
             Set
           </Button>
         </div>
