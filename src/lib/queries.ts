@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
-import { addDays, formatISO, startOfDay, subDays } from "date-fns";
+import { cache } from "react";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { seedDatabase } from "@/db/seed";
 import {
@@ -13,11 +13,37 @@ import {
   subscriptions,
 } from "@/db/schema";
 
-function day(d: Date) {
-  return formatISO(d, { representation: "date" });
+type SqliteClient = {
+  prepare: (sql: string) => {
+    get: (...params: unknown[]) => { d: string } | undefined;
+  };
+};
+
+function sqlite() {
+  return (db as unknown as { $client: SqliteClient }).$client;
 }
 
-export function getSettings() {
+/** SQLite calendar date (UTC) — avoids JS `new Date()` during render. */
+export function sqlToday() {
+  return sqlite().prepare(`select date('now') as d`).get()?.d ?? "1970-01-01";
+}
+
+export function sqlDaysAgo(days: number) {
+  return (
+    sqlite()
+      .prepare(`select date('now', ?) as d`)
+      .get(`-${Math.abs(days)} days`)?.d ?? "1970-01-01"
+  );
+}
+
+function sqlDateOffset(offset: string) {
+  return (
+    sqlite().prepare(`select date('now', ?) as d`).get(offset)?.d ??
+    "1970-01-01"
+  );
+}
+
+export const getSettings = cache(function getSettings() {
   const row = db.select().from(settings).limit(1).get();
   return (
     row ?? {
@@ -29,7 +55,7 @@ export function getSettings() {
       adminPasswordHash: null,
     }
   );
-}
+});
 
 export function listMembers(search?: string) {
   const rows = db.select().from(members).orderBy(asc(members.fullName)).all();
@@ -125,13 +151,16 @@ export function listAllProducts() {
 }
 
 export function getDashboard() {
-  const now = new Date();
-  const todayStart = startOfDay(now).toISOString();
-  const in7 = day(addDays(now, 7));
-  const today = day(now);
+  const today = sqlToday();
+  const in7 = sqlDateOffset("+7 days");
+  const from7 = sqlDateOffset("-6 days");
 
-  const allMembers = db.select().from(members).all();
-  const activeMembers = allMembers.filter((m) => m.status === "active").length;
+  const activeMembers =
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(members)
+      .where(eq(members.status, "active"))
+      .get()?.c ?? 0;
 
   const activeSubs = db
     .select({
@@ -160,7 +189,7 @@ export function getDashboard() {
         total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
       })
       .from(payments)
-      .where(gte(payments.paidAt, todayStart))
+      .where(sql`date(${payments.paidAt}) = ${today}`)
       .get()?.total ?? 0;
 
   const retailIncomeToday =
@@ -169,7 +198,7 @@ export function getDashboard() {
         total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
       })
       .from(sales)
-      .where(gte(sales.soldAt, todayStart))
+      .where(sql`date(${sales.soldAt}) = ${today}`)
       .get()?.total ?? 0;
 
   const lowStock = db
@@ -183,31 +212,41 @@ export function getDashboard() {
     )
     .all();
 
-  // Last 7 days income mix
+  // Two grouped queries instead of 14 per-day round-trips
+  const membershipByDay = new Map(
+    db
+      .select({
+        day: sql<string>`date(${payments.paidAt})`,
+        total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
+      })
+      .from(payments)
+      .where(sql`date(${payments.paidAt}) >= ${from7}`)
+      .groupBy(sql`date(${payments.paidAt})`)
+      .all()
+      .map((r) => [r.day, r.total] as const),
+  );
+
+  const retailByDay = new Map(
+    db
+      .select({
+        day: sql<string>`date(${sales.soldAt})`,
+        total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
+      })
+      .from(sales)
+      .where(sql`date(${sales.soldAt}) >= ${from7}`)
+      .groupBy(sql`date(${sales.soldAt})`)
+      .all()
+      .map((r) => [r.day, r.total] as const),
+  );
+
   const days: { date: string; membership: number; retail: number }[] = [];
   for (let i = 6; i >= 0; i--) {
-    const d = subDays(now, i);
-    const key = day(d);
-    const next = day(addDays(d, 1));
-    const membership =
-      db
-        .select({
-          total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
-        })
-        .from(payments)
-        .where(
-          and(gte(payments.paidAt, key), sql`${payments.paidAt} < ${next}`),
-        )
-        .get()?.total ?? 0;
-    const retail =
-      db
-        .select({
-          total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
-        })
-        .from(sales)
-        .where(and(gte(sales.soldAt, key), sql`${sales.soldAt} < ${next}`))
-        .get()?.total ?? 0;
-    days.push({ date: key, membership, retail });
+    const key = sqlDateOffset(`-${i} days`);
+    days.push({
+      date: key,
+      membership: membershipByDay.get(key) ?? 0,
+      retail: retailByDay.get(key) ?? 0,
+    });
   }
 
   return {
@@ -222,7 +261,8 @@ export function getDashboard() {
 }
 
 export function getRevenue(from: string, to: string) {
-  const toExclusive = day(addDays(new Date(to), 1));
+  const toExclusive =
+    sqlite().prepare(`select date(?, '+1 day') as d`).get(to)?.d ?? to;
 
   const membershipRows = db
     .select({
@@ -249,7 +289,7 @@ export function getRevenue(from: string, to: string) {
       method: r.method,
     }));
 
-  const retailRows = db
+  const saleRows = db
     .select({
       id: sales.id,
       totalCents: sales.totalCents,
@@ -260,30 +300,36 @@ export function getRevenue(from: string, to: string) {
     .from(sales)
     .where(and(gte(sales.soldAt, from), sql`${sales.soldAt} < ${toExclusive}`))
     .orderBy(desc(sales.soldAt))
-    .all()
-    .map((r) => {
-      const items = db
-        .select({
-          name: products.name,
-          quantity: saleItems.quantity,
-        })
-        .from(saleItems)
-        .innerJoin(products, eq(saleItems.productId, products.id))
-        .where(eq(saleItems.saleId, r.id))
-        .all();
-      const desc =
-        items.map((i) => `${i.name} ×${i.quantity}`).join(", ") ||
-        r.note ||
-        "Retail sale";
-      return {
-        id: `s-${r.id}`,
-        date: r.soldAt,
-        source: "Retail" as const,
-        description: desc,
-        amountCents: r.totalCents,
-        method: r.method,
-      };
-    });
+    .all();
+
+  const saleIds = saleRows.map((r) => r.id);
+  const itemsBySale = new Map<number, string>();
+  if (saleIds.length) {
+    const allItems = db
+      .select({
+        saleId: saleItems.saleId,
+        name: products.name,
+        quantity: saleItems.quantity,
+      })
+      .from(saleItems)
+      .innerJoin(products, eq(saleItems.productId, products.id))
+      .where(inArray(saleItems.saleId, saleIds))
+      .all();
+    for (const item of allItems) {
+      const prev = itemsBySale.get(item.saleId);
+      const bit = `${item.name} ×${item.quantity}`;
+      itemsBySale.set(item.saleId, prev ? `${prev}, ${bit}` : bit);
+    }
+  }
+
+  const retailRows = saleRows.map((r) => ({
+    id: `s-${r.id}`,
+    date: r.soldAt,
+    source: "Retail" as const,
+    description: itemsBySale.get(r.id) || r.note || "Retail sale",
+    amountCents: r.totalCents,
+    method: r.method,
+  }));
 
   const entries = [...membershipRows, ...retailRows].sort((a, b) =>
     a.date < b.date ? 1 : -1,
@@ -303,9 +349,13 @@ export function getRevenue(from: string, to: string) {
   };
 }
 
+let seedChecked = false;
+
 export function ensureSeeded() {
+  if (seedChecked) return;
   const count = db.select({ c: sql<number>`count(*)` }).from(members).get()?.c;
   if (!count) {
     seedDatabase();
   }
+  seedChecked = true;
 }

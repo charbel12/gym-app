@@ -118,3 +118,16 @@
   transform-origin: bottom;
   animation: sc-grow 0.4s ease-out both;
 }
+
+@keyframes sc-nav {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+.sc-nav-bar {
+  animation: sc-nav 0.9s ease-in-out infinite;
+}

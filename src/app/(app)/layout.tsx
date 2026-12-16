@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
+import { NavProgress } from "@/components/nav-progress";
 import { isAuthenticated } from "@/lib/auth";
 import { ensureSeeded, getSettings } from "@/lib/queries";
 
@@ -24,6 +25,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
+      <NavProgress />
       <div className="hidden md:block">
         <div className="sticky top-0 h-screen">
           <AppSidebar

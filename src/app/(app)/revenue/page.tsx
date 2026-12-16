@@ -1,4 +1,3 @@
-import { formatISO, subDays } from "date-fns";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +10,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
-import { ensureSeeded, getRevenue, getSettings } from "@/lib/queries";
+import {
+  ensureSeeded,
+  getRevenue,
+  getSettings,
+  sqlDaysAgo,
+  sqlToday,
+} from "@/lib/queries";
 
 export default async function RevenuePage({
   searchParams,
@@ -20,10 +25,8 @@ export default async function RevenuePage({
 }) {
   ensureSeeded();
   const params = await searchParams;
-  const today = formatISO(new Date(), { representation: "date" });
-  const defaultFrom = formatISO(subDays(new Date(), 30), {
-    representation: "date",
-  });
+  const today = sqlToday();
+  const defaultFrom = sqlDaysAgo(30);
   const from = params.from || defaultFrom;
   const to = params.to || today;
   const settings = getSettings();
