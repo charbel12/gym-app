@@ -18,50 +18,41 @@ export default async function LoginPage({
   const params = await searchParams;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--forge-shell)] px-4">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-40"
-        style={{
-          background:
-            "radial-gradient(ellipse 60% 40% at 20% 20%, #b8f53a33, transparent), radial-gradient(ellipse 50% 50% at 80% 80%, #3a6ea533, transparent)",
-        }}
-      />
+    <div className="flex min-h-screen items-center justify-center bg-white px-4">
       <form
         action={loginAction}
-        className="relative w-full max-w-sm space-y-6 rounded-[10px] border border-white/10 bg-[#171b18] p-8 shadow-none"
+        className="w-full max-w-sm space-y-5 border border-[var(--sc-border)] bg-white p-6"
       >
         <div>
-          <p className="font-[family-name:var(--font-display)] text-3xl font-bold text-[var(--forge-lime)]">
-            Forge
+          <p className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--sc-black)]">
+            Spring Club
           </p>
-          <p className="mt-2 text-sm text-[#A8B0A4]">
-            Sign in to manage memberships, stock, and revenue.
+          <div className="mt-1 h-1 w-12 bg-[var(--sc-yellow)]" />
+          <p className="mt-3 text-sm text-[var(--sc-subtle)]">
+            Admin console — memberships, stock, and revenue.
           </p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password" className="text-[#E8EDE4]">
-            Admin password
-          </Label>
+          <Label htmlFor="password">Admin password</Label>
           <Input
             id="password"
             name="password"
             type="password"
             required
             autoFocus
-            className="h-10 border-white/15 bg-[#0f1210] text-white"
+            className="h-9"
             placeholder="forge-admin"
           />
-          <p className="text-xs text-[#7A8476]">
-            Default: <code className="text-[#A8B0A4]">forge-admin</code>
+          <p className="text-xs text-[var(--sc-subtle)]">
+            Default: <code>forge-admin</code>
           </p>
         </div>
         {params.error ? (
-          <p className="text-sm text-red-400">{params.error}</p>
+          <p className="text-sm text-red-600">{params.error}</p>
         ) : null}
         <Button
           type="submit"
-          className="h-10 w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+          className="h-9 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
           Enter console
         </Button>

@@ -31,14 +31,14 @@ export default async function DashboardPage() {
         action={
           <Link
             href="/members"
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--forge-lime)] px-4 text-sm font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--sc-yellow)] px-4 text-sm font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             Open members
           </Link>
         }
       />
 
-      <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           {
             label: "Active members",
@@ -65,14 +65,14 @@ export default async function DashboardPage() {
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5"
+            className="border border-[var(--sc-border)] bg-white p-3.5"
           >
-            <p className="text-sm text-[var(--forge-subtle)]">{kpi.label}</p>
-            <p className="mt-2 font-[family-name:var(--font-display)] text-3xl tracking-tight">
+            <p className="text-xs text-[var(--sc-subtle)]">{kpi.label}</p>
+            <p className="mt-1 font-[family-name:var(--font-display)] text-2xl tracking-tight">
               {kpi.value}
             </p>
             <p
-              className={`mt-1.5 text-xs ${kpi.warn ? "text-amber-700" : "text-emerald-700"}`}
+              className={`mt-1 text-[11px] ${kpi.warn ? "text-amber-700" : "text-[var(--sc-subtle)]"}`}
             >
               {kpi.hint}
             </p>
@@ -80,13 +80,13 @@ export default async function DashboardPage() {
         ))}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5">
-          <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
+      <section className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+        <div className="border border-[var(--sc-border)] bg-white p-4">
+          <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
             Expiring soon
           </h2>
           {data.expiring.length === 0 ? (
-            <p className="text-sm text-[var(--forge-subtle)]">
+            <p className="text-sm text-[var(--sc-subtle)]">
               No subscriptions ending in the next 7 days.
             </p>
           ) : (
@@ -101,7 +101,7 @@ export default async function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {data.expiring.map((row) => (
-                  <TableRow key={row.id} className="transition-colors hover:bg-[#FAFBF8]">
+                  <TableRow key={row.id} className="transition-colors hover:bg-[#f7f7f7]">
                     <TableCell className="font-medium">{row.memberName}</TableCell>
                     <TableCell>{row.planName}</TableCell>
                     <TableCell>{row.endDate}</TableCell>
@@ -115,27 +115,27 @@ export default async function DashboardPage() {
           )}
         </div>
 
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5">
-          <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
+        <div className="border border-[var(--sc-border)] bg-white p-4">
+          <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
             Income mix (7 days)
           </h2>
-          <div className="flex h-36 items-end gap-2.5">
+          <div className="flex h-32 items-end gap-1.5">
             {data.days.map((d) => {
               const total = d.membership + d.retail;
               const height = `${Math.max(8, (total / maxBar) * 100)}%`;
               return (
                 <div
                   key={d.date}
-                  className="forge-bar flex-1 rounded-t-md bg-gradient-to-t from-[#8BC922] to-[var(--forge-lime)]"
+                  className="sc-bar flex-1 bg-[var(--sc-yellow)]"
                   style={{ height }}
                   title={`${d.date}: ${formatMoney(total, settings.currency)}`}
                 />
               );
             })}
           </div>
-          <div className="mt-4 flex gap-4 text-xs text-[var(--forge-subtle)]">
+          <div className="mt-3 flex gap-4 text-[11px] text-[var(--sc-subtle)]">
             <span>
-              <span className="mr-1.5 inline-block size-2 rounded-sm bg-[var(--forge-lime)]" />
+              <span className="mr-1.5 inline-block size-2 bg-[var(--sc-yellow)]" />
               Memberships{" "}
               {formatMoney(
                 data.days.reduce((s, d) => s + d.membership, 0),
@@ -143,7 +143,7 @@ export default async function DashboardPage() {
               )}
             </span>
             <span>
-              <span className="mr-1.5 inline-block size-2 rounded-sm bg-[#222822]" />
+              <span className="mr-1.5 inline-block size-2 bg-[var(--sc-black)]" />
               Retail{" "}
               {formatMoney(
                 data.days.reduce((s, d) => s + d.retail, 0),

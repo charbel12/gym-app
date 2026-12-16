@@ -14,9 +14,9 @@ const syne = Syne({
 });
 
 export const metadata: Metadata = {
-  title: "Forge — Gym Ops",
+  title: "Spring Club — Admin",
   description:
-    "Manage gym memberships, inventory, and revenue in one free-hostable admin console.",
+    "Spring Club gym admin — memberships, inventory, and revenue.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

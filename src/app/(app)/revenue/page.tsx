@@ -40,7 +40,7 @@ export default async function RevenuePage({
 
       <form className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end">
         <div>
-          <label className="mb-1 block text-xs text-[var(--forge-subtle)]">
+          <label className="mb-1 block text-xs text-[var(--sc-subtle)]">
             From
           </label>
           <Input
@@ -51,7 +51,7 @@ export default async function RevenuePage({
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-[var(--forge-subtle)]">
+          <label className="mb-1 block text-xs text-[var(--sc-subtle)]">
             To
           </label>
           <Input
@@ -61,7 +61,7 @@ export default async function RevenuePage({
             className="h-10 w-auto bg-white"
           />
         </div>
-        <Button type="submit" className="h-10 bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]">
+        <Button type="submit" className="h-10 bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]">
           Apply
         </Button>
       </form>
@@ -74,9 +74,9 @@ export default async function RevenuePage({
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5"
+            className="border border-[var(--sc-border)] bg-white p-5"
           >
-            <p className="text-sm text-[var(--forge-subtle)]">{kpi.label}</p>
+            <p className="text-sm text-[var(--sc-subtle)]">{kpi.label}</p>
             <p className="mt-2 font-[family-name:var(--font-display)] text-3xl tracking-tight">
               {formatMoney(kpi.value, settings.currency)}
             </p>
@@ -84,9 +84,9 @@ export default async function RevenuePage({
         ))}
       </section>
 
-      <div className="overflow-hidden rounded-[10px] border border-[var(--forge-border)] bg-white">
+      <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
         {revenue.entries.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[var(--forge-subtle)]">
+          <p className="p-8 text-center text-sm text-[var(--sc-subtle)]">
             No income in this range. Try widening the dates or recording a sale.
           </p>
         ) : (
@@ -101,7 +101,7 @@ export default async function RevenuePage({
             </TableHeader>
             <TableBody>
               {revenue.entries.map((e) => (
-                <TableRow key={e.id} className="hover:bg-[#FAFBF8]">
+                <TableRow key={e.id} className="hover:bg-[#f7f7f7]">
                   <TableCell>{e.date.slice(0, 10)}</TableCell>
                   <TableCell>
                     <span

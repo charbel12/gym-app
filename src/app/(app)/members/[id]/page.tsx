@@ -44,7 +44,7 @@ export default async function MemberDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/members"
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--forge-border)] bg-white px-4 text-sm font-medium hover:bg-[#FAFBF8]"
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
             >
               Back
             </Link>
@@ -58,12 +58,12 @@ export default async function MemberDetailPage({
       <div className="mb-4 flex items-center gap-2">
         <StatusBadge status={member.status} />
         {member.notes ? (
-          <span className="text-sm text-[var(--forge-subtle)]">{member.notes}</span>
+          <span className="text-sm text-[var(--sc-subtle)]">{member.notes}</span>
         ) : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5">
+        <div className="border border-[var(--sc-border)] bg-white p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
               Subscriptions
@@ -75,7 +75,7 @@ export default async function MemberDetailPage({
             />
           </div>
           {subscriptions.length === 0 ? (
-            <p className="text-sm text-[var(--forge-subtle)]">
+            <p className="text-sm text-[var(--sc-subtle)]">
               No subscriptions yet. Assign a plan to start billing.
             </p>
           ) : (
@@ -83,12 +83,12 @@ export default async function MemberDetailPage({
               {subscriptions.map((s) => (
                 <li
                   key={s.id}
-                  className="rounded-lg border border-[var(--forge-border)] p-3"
+                  className="rounded-lg border border-[var(--sc-border)] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-medium">{s.planName}</p>
-                      <p className="text-xs text-[var(--forge-subtle)]">
+                      <p className="text-xs text-[var(--sc-subtle)]">
                         {s.startDate} → {s.endDate} ·{" "}
                         {formatMoney(s.planPriceCents, settings.currency)}
                       </p>
@@ -110,12 +110,12 @@ export default async function MemberDetailPage({
           )}
         </div>
 
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5">
+        <div className="border border-[var(--sc-border)] bg-white p-5">
           <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
             Payment history
           </h2>
           {payments.length === 0 ? (
-            <p className="text-sm text-[var(--forge-subtle)]">No payments yet.</p>
+            <p className="text-sm text-[var(--sc-subtle)]">No payments yet.</p>
           ) : (
             <Table>
               <TableHeader>

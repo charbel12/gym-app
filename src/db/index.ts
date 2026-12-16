@@ -19,10 +19,23 @@ function createDb() {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      gym_name TEXT NOT NULL DEFAULT 'Iron Peak Gym',
+      gym_name TEXT NOT NULL DEFAULT 'Spring Club',
       currency TEXT NOT NULL DEFAULT 'USD',
+      coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat',
       admin_password_hash TEXT
     );
+  `);
+
+  const settingsCols = sqlite
+    .prepare("PRAGMA table_info(settings)")
+    .all() as { name: string }[];
+  if (!settingsCols.some((c) => c.name === "coaches")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat'",
+    );
+  }
+
+  sqlite.exec(`
     CREATE TABLE IF NOT EXISTS members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       full_name TEXT NOT NULL,

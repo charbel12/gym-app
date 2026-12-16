@@ -22,8 +22,9 @@ export function getSettings() {
   return (
     row ?? {
       id: 0,
-      gymName: "Iron Peak Gym",
+      gymName: "Spring Club",
       currency: "USD",
+      coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
       adminPasswordHash: null,
     }
   );

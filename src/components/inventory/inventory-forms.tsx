@@ -33,7 +33,7 @@ export function InventoryForms({
             variant={mode === "adjust" ? "secondary" : "default"}
             className={
               mode === "create"
-                ? "bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+                ? "bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
                 : "border"
             }
           />
@@ -110,7 +110,7 @@ export function InventoryForms({
             <Button
               type="submit"
               disabled={pending}
-              className="w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+              className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
               {pending ? "Saving…" : "Create"}
             </Button>
@@ -131,7 +131,7 @@ export function InventoryForms({
             }}
           >
             <input type="hidden" name="productId" value={product?.id} />
-            <p className="text-sm text-[var(--forge-subtle)]">
+            <p className="text-sm text-[var(--sc-subtle)]">
               On hand: {product?.quantityOnHand}
             </p>
             <div className="space-y-1.5">
@@ -158,7 +158,7 @@ export function InventoryForms({
             <Button
               type="submit"
               disabled={pending}
-              className="w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+              className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
               {pending ? "Saving…" : "Apply"}
             </Button>

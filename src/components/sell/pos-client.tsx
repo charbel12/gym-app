@@ -84,7 +84,7 @@ export function PosClient({
 
   if (products.length === 0) {
     return (
-      <p className="rounded-[10px] border border-[var(--forge-border)] bg-white p-8 text-center text-[var(--forge-subtle)]">
+      <p className="border border-[var(--sc-border)] bg-white p-8 text-center text-[var(--sc-subtle)]">
         Add products in Inventory before selling.
       </p>
     );
@@ -98,11 +98,11 @@ export function PosClient({
             key={p.id}
             type="button"
             onClick={() => add(p)}
-            className="flex w-full items-center justify-between rounded-[10px] border border-[var(--forge-border)] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAFBF8]"
+            className="flex w-full items-center justify-between border border-[var(--sc-border)] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#f7f7f7]"
           >
             <div>
               <p className="font-medium">{p.name}</p>
-              <p className="text-xs text-[var(--forge-subtle)]">
+              <p className="text-xs text-[var(--sc-subtle)]">
                 {p.quantityOnHand} in stock
               </p>
             </div>
@@ -113,12 +113,12 @@ export function PosClient({
         ))}
       </div>
 
-      <div className="h-fit rounded-[10px] border border-[var(--forge-border)] bg-[var(--forge-muted)] p-5">
+      <div className="h-fit border border-[var(--sc-border)] bg-[var(--sc-muted)] p-5">
         <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
           Cart
         </h2>
         {lines.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--forge-subtle)]">
+          <p className="mt-3 text-sm text-[var(--sc-subtle)]">
             Tap products to add them.
           </p>
         ) : (
@@ -152,7 +152,7 @@ export function PosClient({
           type="button"
           disabled={pending || lines.length === 0}
           onClick={checkout}
-          className="mt-3 h-10 w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+          className="mt-3 h-10 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
           {pending ? "Recording…" : "Complete sale"}
         </Button>

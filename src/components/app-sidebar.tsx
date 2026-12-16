@@ -23,15 +23,26 @@ const links = [
   { href: "/revenue", label: "Revenue", icon: Wallet },
 ];
 
-export function AppSidebar({ gymName }: { gymName: string }) {
+export function AppSidebar({
+  gymName,
+  coaches,
+}: {
+  gymName: string;
+  coaches: string[];
+}) {
   const pathname = usePathname();
 
   return (
-    <aside className="flex h-full w-[240px] shrink-0 flex-col gap-8 bg-[var(--forge-shell)] px-4 py-7 text-[#E8EDE4]">
-      <div className="px-2 font-[family-name:var(--font-display)] text-[28px] font-bold tracking-tight text-[var(--forge-lime)]">
-        Forge
+    <aside className="flex h-full w-[200px] shrink-0 flex-col gap-5 border-r border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-4 text-white">
+      <div className="px-2">
+        <div className="font-[family-name:var(--font-display)] text-lg font-bold leading-tight tracking-tight text-[var(--sc-yellow)]">
+          {gymName}
+        </div>
+        <p className="mt-0.5 text-[10px] uppercase tracking-wider text-[#888]">
+          Admin
+        </p>
       </div>
-      <nav className="flex flex-1 flex-col gap-1">
+      <nav className="flex flex-1 flex-col gap-0.5">
         {links.map(({ href, label, icon: Icon }) => {
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -40,23 +51,30 @@ export function AppSidebar({ gymName }: { gymName: string }) {
               key={href}
               href={href}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-[#A8B0A4] transition-colors duration-150 hover:text-white",
-                active && "bg-[#222822] text-[var(--forge-lime)]",
+                "flex items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[#b3b3b3] transition-colors duration-150 hover:text-white",
+                active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
               )}
             >
-              <Icon className="size-4" />
+              <Icon className="size-3.5" />
               {label}
             </Link>
           );
         })}
       </nav>
-      <div className="space-y-3 px-2">
-        <p className="text-xs text-[#7A8476]">{gymName} · Admin</p>
+      <div className="space-y-2 border-t border-[#222] px-2 pt-3">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">
+          Coaches
+        </p>
+        <ul className="space-y-1 text-[11px] text-[#b3b3b3]">
+          {coaches.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
         <form action={logoutAction}>
           <Button
             type="submit"
             variant="ghost"
-            className="h-8 w-full justify-start px-0 text-xs text-[#7A8476] hover:bg-transparent hover:text-white"
+            className="h-7 w-full justify-start px-0 text-[11px] text-[#777] hover:bg-transparent hover:text-white"
           >
             Sign out
           </Button>

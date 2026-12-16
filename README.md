@@ -1,10 +1,10 @@
-# Forge — Gym Ops Console
+# Spring Club — Gym Admin
 
 Free-hostable web app for a single gym to manage **members**, **subscription plans**, **inventory**, **retail sales**, and **revenue**.
 
 ## Design mockups
 
-Static HTML mockups (Forge visual system) live in:
+Static HTML mockups (Spring Club black/white/yellow system) live in:
 
 - [`.superdesign/design-system.md`](.superdesign/design-system.md)
 - [`.superdesign/tmp/forge-dashboard.html`](.superdesign/tmp/forge-dashboard.html)
@@ -42,7 +42,7 @@ Native `better-sqlite3` needs a Node server (or a long-lived container). On Verc
 ## Scripts
 
 - `npm run dev` — dev server on `127.0.0.1:43127`
-- `npm run db:seed` — reset demo Iron Peak Gym data
+- `npm run db:seed` — reset demo Spring Club data
 - `npm run build` / `npm start` — production
 
 ## What’s included

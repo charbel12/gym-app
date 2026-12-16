@@ -33,7 +33,7 @@ export default async function PlansPage() {
         action={<PlanForms />}
       />
 
-      <div className="mb-6 overflow-hidden rounded-[10px] border border-[var(--forge-border)] bg-white">
+      <div className="mb-6 overflow-hidden border border-[var(--sc-border)] bg-white">
         <Table>
           <TableHeader>
             <TableRow>
@@ -47,10 +47,10 @@ export default async function PlansPage() {
           </TableHeader>
           <TableBody>
             {plans.map((p) => (
-              <TableRow key={p.id} className="hover:bg-[#FAFBF8]">
+              <TableRow key={p.id} className="hover:bg-[#f7f7f7]">
                 <TableCell>
                   <div className="font-medium">{p.name}</div>
-                  <div className="text-xs text-[var(--forge-subtle)]">
+                  <div className="text-xs text-[var(--sc-subtle)]">
                     {p.description}
                   </div>
                 </TableCell>
@@ -71,13 +71,13 @@ export default async function PlansPage() {
         </Table>
       </div>
 
-      <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-5">
+      <div className="border border-[var(--sc-border)] bg-white p-5">
         <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
           Active & frozen subscriptions
         </h2>
         {subs.filter((s) => s.status === "active" || s.status === "frozen")
           .length === 0 ? (
-          <p className="text-sm text-[var(--forge-subtle)]">
+          <p className="text-sm text-[var(--sc-subtle)]">
             No live subscriptions. Assign a plan from a member’s detail page.
           </p>
         ) : (

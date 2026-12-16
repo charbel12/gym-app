@@ -1,15 +1,16 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
+/** Status chips stay in the black / white / yellow system. */
 const styles: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-800 border-transparent",
-  paused: "bg-sky-100 text-sky-800 border-transparent",
-  frozen: "bg-sky-100 text-sky-800 border-transparent",
-  expired: "bg-red-100 text-red-800 border-transparent",
-  cancelled: "bg-zinc-100 text-zinc-700 border-transparent",
-  expiring: "bg-amber-100 text-amber-800 border-transparent",
-  low: "bg-amber-100 text-amber-800 border-transparent",
-  ok: "bg-emerald-100 text-emerald-800 border-transparent",
+  active: "bg-[var(--sc-yellow)] text-[var(--sc-black)] border-transparent",
+  paused: "bg-[#f0f0f0] text-[var(--sc-black)] border-transparent",
+  frozen: "bg-[#f0f0f0] text-[var(--sc-black)] border-transparent",
+  expired: "bg-[var(--sc-black)] text-white border-transparent",
+  cancelled: "bg-[#f0f0f0] text-[var(--sc-subtle)] border-transparent",
+  expiring: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
+  low: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
+  ok: "bg-[var(--sc-yellow)] text-[var(--sc-black)] border-transparent",
 };
 
 export function StatusBadge({
@@ -24,8 +25,8 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        "rounded-md font-semibold capitalize",
-        styles[key] ?? "bg-zinc-100 text-zinc-700",
+        "rounded-sm font-semibold capitalize",
+        styles[key] ?? "bg-[#f0f0f0] text-[var(--sc-black)]",
         className,
       )}
     >

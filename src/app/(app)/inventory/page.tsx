@@ -35,14 +35,14 @@ export default async function InventoryPage() {
       />
 
       {products.length === 0 ? (
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-8 text-center">
-          <p className="text-[var(--forge-subtle)]">No products yet.</p>
+        <div className="border border-[var(--sc-border)] bg-white p-8 text-center">
+          <p className="text-[var(--sc-subtle)]">No products yet.</p>
           <div className="mt-4 flex justify-center">
             <InventoryForms mode="create" />
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border border-[var(--forge-border)] bg-white">
+        <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
           <Table>
             <TableHeader>
               <TableRow>
@@ -58,11 +58,11 @@ export default async function InventoryPage() {
               {products.map((p) => {
                 const low = p.quantityOnHand <= p.lowStockThreshold;
                 return (
-                  <TableRow key={p.id} className="hover:bg-[#FAFBF8]">
+                  <TableRow key={p.id} className="hover:bg-[#f7f7f7]">
                     <TableCell className="font-medium">
                       {p.name}
                       {!p.active ? (
-                        <span className="ml-2 text-xs text-[var(--forge-subtle)]">
+                        <span className="ml-2 text-xs text-[var(--sc-subtle)]">
                           (inactive)
                         </span>
                       ) : null}

@@ -19,16 +19,20 @@ export default async function AppLayout({
   }
   ensureSeeded();
   const settings = getSettings();
+  const coaches = settings.coaches
+    .split("|")
+    .map((c) => c.trim())
+    .filter(Boolean);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <div className="hidden md:block">
         <div className="sticky top-0 h-screen">
-          <AppSidebar gymName={settings.gymName} />
+          <AppSidebar gymName={settings.gymName} coaches={coaches} />
         </div>
       </div>
-      <MobileNav gymName={settings.gymName} />
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-7">{children}</main>
+      <MobileNav gymName={settings.gymName} coaches={coaches} />
+      <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
     </div>
   );
 }

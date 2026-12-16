@@ -52,15 +52,15 @@ export default async function MembersPage({
       </form>
 
       {members.length === 0 ? (
-        <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-8 text-center">
-          <p className="text-[var(--forge-subtle)]">No members match that search.</p>
+        <div className="border border-[var(--sc-border)] bg-white p-8 text-center">
+          <p className="text-[var(--sc-subtle)]">No members match that search.</p>
           <div className="mt-4">
             <MemberForms mode="create" />
           </div>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-          <div className="overflow-hidden rounded-[10px] border border-[var(--forge-border)] bg-white">
+          <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -83,8 +83,8 @@ export default async function MembersPage({
                       key={m.id}
                       className={
                         active
-                          ? "bg-[#F2F9E0] hover:bg-[#F2F9E0]"
-                          : "hover:bg-[#FAFBF8]"
+                          ? "bg-[#fff8d6] hover:bg-[#fff8d6]"
+                          : "hover:bg-[#f7f7f7]"
                       }
                     >
                       <TableCell>
@@ -108,35 +108,35 @@ export default async function MembersPage({
           </div>
 
           {selected ? (
-            <div className="rounded-[10px] border border-[var(--forge-border)] bg-white p-6">
+            <div className="border border-[var(--sc-border)] bg-white p-6">
               <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold">
                 {selected.fullName}
               </h2>
-              <p className="mt-1 text-sm text-[var(--forge-subtle)]">
+              <p className="mt-1 text-sm text-[var(--sc-subtle)]">
                 {[selected.email, selected.phone].filter(Boolean).join(" · ") ||
                   "No contact on file"}
               </p>
               <div className="mt-4 space-y-3 text-sm">
                 <div>
-                  <p className="text-xs text-[var(--forge-subtle)]">Status</p>
+                  <p className="text-xs text-[var(--sc-subtle)]">Status</p>
                   <StatusBadge status={selected.status} />
                 </div>
                 <div>
-                  <p className="text-xs text-[var(--forge-subtle)]">Notes</p>
+                  <p className="text-xs text-[var(--sc-subtle)]">Notes</p>
                   <p>{selected.notes || "—"}</p>
                 </div>
                 <div>
-                  <p className="mb-1 text-xs text-[var(--forge-subtle)]">
+                  <p className="mb-1 text-xs text-[var(--sc-subtle)]">
                     Subscriptions
                   </p>
                   {selectedSubs.length === 0 ? (
-                    <p className="text-[var(--forge-subtle)]">None yet</p>
+                    <p className="text-[var(--sc-subtle)]">None yet</p>
                   ) : (
                     <ul className="space-y-2">
                       {selectedSubs.slice(0, 3).map((s) => (
                         <li
                           key={s.id}
-                          className="flex items-center justify-between gap-2 border-t border-[var(--forge-border)] pt-2"
+                          className="flex items-center justify-between gap-2 border-t border-[var(--sc-border)] pt-2"
                         >
                           <span>
                             {s.planName} · ends {s.endDate}
@@ -153,7 +153,7 @@ export default async function MembersPage({
               </div>
               <Link
                 href={`/members/${selected.id}`}
-                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg border border-[var(--forge-border)] bg-white text-sm font-medium hover:bg-[#FAFBF8]"
+                className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
               >
                 Full detail
               </Link>

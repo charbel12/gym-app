@@ -38,8 +38,9 @@ export function seedDatabase() {
 
   db.insert(settings)
     .values({
-      gymName: "Iron Peak Gym",
+      gymName: "Spring Club",
       currency: "USD",
+      coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
     })
     .run();
 

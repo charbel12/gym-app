@@ -8,13 +8,13 @@ export function PageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-[var(--forge-ink)]">
+        <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-[var(--sc-ink)]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-1 text-sm text-[var(--forge-subtle)]">{description}</p>
+          <p className="mt-0.5 text-xs text-[var(--sc-subtle)]">{description}</p>
         ) : null}
       </div>
       {action}

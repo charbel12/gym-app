@@ -56,7 +56,7 @@ export function SubscriptionActions({
             type="submit"
             size="sm"
             disabled={pending}
-            className="bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             Renew
           </Button>
@@ -84,7 +84,7 @@ export function SubscriptionActions({
         render={
           <Button
             size="sm"
-            className="bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           />
         }
       >
@@ -115,7 +115,7 @@ export function SubscriptionActions({
               id="planId"
               name="planId"
               required
-              className="h-10 w-full rounded-lg border border-[var(--forge-border)] bg-white px-3 text-sm"
+              className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
             >
               {plans?.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -129,7 +129,7 @@ export function SubscriptionActions({
             <select
               id="method"
               name="method"
-              className="h-10 w-full rounded-lg border border-[var(--forge-border)] bg-white px-3 text-sm"
+              className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
               defaultValue="cash"
             >
               <option value="cash">Cash</option>
@@ -141,7 +141,7 @@ export function SubscriptionActions({
           <Button
             type="submit"
             disabled={pending}
-            className="w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             {pending ? "Saving…" : "Assign & record payment"}
           </Button>

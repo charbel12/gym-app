@@ -48,7 +48,7 @@ export function PlanForms({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={
-          <Button className="bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]" />
+          <Button className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]" />
         }
       >
         Add plan
@@ -120,7 +120,7 @@ export function PlanForms({
           <Button
             type="submit"
             disabled={pending}
-            className="w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             {pending ? "Saving…" : "Create plan"}
           </Button>

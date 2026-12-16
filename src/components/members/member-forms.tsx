@@ -56,7 +56,7 @@ export function MemberForms({
           <Button
             className={
               mode === "create"
-                ? "bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+                ? "bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
                 : "w-full border bg-white"
             }
             variant={mode === "create" ? "default" : "secondary"}
@@ -109,7 +109,7 @@ export function MemberForms({
                 id="status"
                 name="status"
                 defaultValue={member?.status}
-                className="h-10 w-full rounded-lg border border-[var(--forge-border)] bg-white px-3 text-sm"
+                className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
               >
                 <option value="active">Active</option>
                 <option value="paused">Paused</option>
@@ -130,7 +130,7 @@ export function MemberForms({
           <Button
             type="submit"
             disabled={pending}
-            className="w-full bg-[var(--forge-lime)] font-semibold text-[var(--forge-shell)] hover:bg-[#c8ff5a]"
+            className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             {pending ? "Saving…" : "Save"}
           </Button>

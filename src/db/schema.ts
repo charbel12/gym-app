@@ -2,8 +2,11 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  gymName: text("gym_name").notNull().default("Iron Peak Gym"),
+  gymName: text("gym_name").notNull().default("Spring Club"),
   currency: text("currency").notNull().default("USD"),
+  coaches: text("coaches")
+    .notNull()
+    .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),
   adminPasswordHash: text("admin_password_hash"),
 });
 
