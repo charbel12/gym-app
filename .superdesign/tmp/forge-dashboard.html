@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Forge — Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --shell: #0F1210;
+      --shell-2: #171B18;
+      --lime: #B8F53A;
+      --surface: #FFFFFF;
+      --muted: #F4F6F3;
+      --text: #121612;
+      --subtle: #6B7368;
+      --border: #E2E6DE;
+      --ok: #1F8A4C;
+      --warn: #C47A12;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "DM Sans", sans-serif;
+      background: var(--muted);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+    }
+    aside {
+      background: var(--shell);
+      color: #E8EDE4;
+      padding: 28px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .brand {
+      font-family: Syne, sans-serif;
+      font-weight: 700;
+      font-size: 28px;
+      letter-spacing: -0.03em;
+      color: var(--lime);
+      padding: 0 10px;
+    }
+    nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    nav a {
+      color: #A8B0A4;
+      text-decoration: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      transition: background 150ms, color 150ms;
+    }
+    nav a.active { background: #222822; color: var(--lime); }
+    nav a:hover { color: #fff; }
+    .gym { font-size: 12px; color: #7A8476; padding: 0 12px; }
+    main { padding: 28px 36px 48px; }
+    header.page {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      margin-bottom: 28px;
+    }
+    h1 {
+      font-family: Syne, sans-serif;
+      font-size: 32px;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+    .sub { color: var(--subtle); margin-top: 4px; font-size: 14px; }
+    .btn {
+      background: var(--lime);
+      color: var(--shell);
+      border: none;
+      border-radius: 8px;
+      height: 40px;
+      padding: 0 16px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .kpi .label { font-size: 13px; color: var(--subtle); }
+    .kpi .value {
+      font-family: Syne, sans-serif;
+      font-size: 28px;
+      margin-top: 8px;
+      letter-spacing: -0.02em;
+    }
+    .kpi .delta { font-size: 12px; margin-top: 6px; color: var(--ok); }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .panel h2 {
+      font-family: Syne, sans-serif;
+      font-size: 18px;
+      margin-bottom: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th {
+      text-align: left;
+      color: var(--subtle);
+      font-weight: 500;
+      padding: 0 0 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    tr:hover td { background: #FAFBF8; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #FEF3D8;
+      color: var(--warn);
+    }
+    .bars { display: flex; align-items: end; gap: 10px; height: 140px; margin-top: 8px; }
+    .bar {
+      flex: 1;
+      background: linear-gradient(180deg, var(--lime), #8BC922);
+      border-radius: 6px 6px 2px 2px;
+      animation: grow 0.45s ease-out both;
+      opacity: 0.9;
+    }
+    @keyframes grow { from { height: 0; } }
+    .legend { display: flex; gap: 16px; margin-top: 14px; font-size: 12px; color: var(--subtle); }
+    .dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">Forge</div>
+    <nav>
+      <a class="active" href="#">Dashboard</a>
+      <a href="#">Members</a>
+      <a href="#">Plans</a>
+      <a href="#">Inventory</a>
+      <a href="#">Sell</a>
+      <a href="#">Revenue</a>
+    </nav>
+    <div class="gym">Iron Peak Gym · Admin</div>
+  </aside>
+  <main>
+    <header class="page">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="sub">Wednesday, Dec 16 · Front desk overview</p>
+      </div>
+      <button class="btn">Check in member</button>
+    </header>
+    <section class="kpis">
+      <div class="kpi"><div class="label">Active members</div><div class="value">248</div><div class="delta">+12 this month</div></div>
+      <div class="kpi"><div class="label">Expiring in 7 days</div><div class="value">14</div><div class="delta" style="color:var(--warn)">Needs renewal outreach</div></div>
+      <div class="kpi"><div class="label">Today’s income</div><div class="value">$1,840</div><div class="delta">Memberships + retail</div></div>
+      <div class="kpi"><div class="label">Low stock SKUs</div><div class="value">3</div><div class="delta" style="color:var(--warn)">Protein · belts · towels</div></div>
+    </section>
+    <section class="grid-2">
+      <div class="panel">
+        <h2>Expiring soon</h2>
+        <table>
+          <thead><tr><th>Member</th><th>Plan</th><th>Ends</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>Maya Chen</td><td>Monthly Unlimited</td><td>Dec 18</td><td><span class="badge">3 days</span></td></tr>
+            <tr><td>Omar Haddad</td><td>Quarterly</td><td>Dec 19</td><td><span class="badge">4 days</span></td></tr>
+            <tr><td>Leila Nassif</td><td>Class Pack 10</td><td>Dec 20</td><td><span class="badge">5 days</span></td></tr>
+            <tr><td>Chris Park</td><td>Monthly Unlimited</td><td>Dec 21</td><td><span class="badge">6 days</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h2>Income mix (7 days)</h2>
+        <div class="bars">
+          <div class="bar" style="height:48%"></div>
+          <div class="bar" style="height:72%"></div>
+          <div class="bar" style="height:58%"></div>
+          <div class="bar" style="height:90%"></div>
+          <div class="bar" style="height:66%"></div>
+          <div class="bar" style="height:80%"></div>
+          <div class="bar" style="height:70%"></div>
+        </div>
+        <div class="legend">
+          <span><span class="dot" style="background:var(--lime)"></span>Memberships $9.2k</span>
+          <span><span class="dot" style="background:#222822"></span>Retail $1.4k</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

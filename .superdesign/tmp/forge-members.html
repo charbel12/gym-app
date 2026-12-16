@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Forge — Members</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --shell:#0F1210; --lime:#B8F53A; --surface:#FFF; --muted:#F4F6F3; --text:#121612; --subtle:#6B7368; --border:#E2E6DE; --ok:#1F8A4C; --warn:#C47A12; --danger:#C23B2A; --frozen:#3A6EA5; --radius:10px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "DM Sans", sans-serif; background: var(--muted); color: var(--text); min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
+    aside { background: var(--shell); color: #E8EDE4; padding: 28px 18px; display: flex; flex-direction: column; gap: 32px; }
+    .brand { font-family: Syne, sans-serif; font-weight: 700; font-size: 28px; color: var(--lime); padding: 0 10px; }
+    nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    nav a { color: #A8B0A4; text-decoration: none; padding: 10px 12px; border-radius: 8px; font-weight: 500; font-size: 14px; }
+    nav a.active { background: #222822; color: var(--lime); }
+    .gym { font-size: 12px; color: #7A8476; padding: 0 12px; }
+    main { padding: 28px 36px 48px; }
+    header.page { display: flex; justify-content: space-between; align-items: end; margin-bottom: 20px; }
+    h1 { font-family: Syne, sans-serif; font-size: 32px; letter-spacing: -0.03em; }
+    .sub { color: var(--subtle); margin-top: 4px; font-size: 14px; }
+    .btn { background: var(--lime); color: var(--shell); border: none; border-radius: 8px; height: 40px; padding: 0 16px; font-weight: 600; font-family: inherit; }
+    .toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
+    input, select { height: 40px; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; font: inherit; background: #fff; }
+    input { flex: 1; max-width: 320px; }
+    .layout { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 16px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 0; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { text-align: left; color: var(--subtle); font-weight: 500; padding: 10px 20px; border-bottom: 1px solid var(--border); }
+    td { padding: 14px 20px; border-bottom: 1px solid var(--border); }
+    tr.selected td { background: #F2F9E0; }
+    tr:hover td { background: #FAFBF8; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+    .ok { background: #E5F6EC; color: var(--ok); }
+    .warn { background: #FEF3D8; color: var(--warn); }
+    .detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+    .detail h2 { font-family: Syne, sans-serif; font-size: 22px; margin-bottom: 4px; }
+    .meta { color: var(--subtle); font-size: 13px; margin-bottom: 20px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; color: var(--subtle); margin-bottom: 4px; }
+    .pay { font-size: 13px; padding: 10px 0; border-top: 1px solid var(--border); display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">Forge</div>
+    <nav>
+      <a href="#">Dashboard</a>
+      <a class="active" href="#">Members</a>
+      <a href="#">Plans</a>
+      <a href="#">Inventory</a>
+      <a href="#">Sell</a>
+      <a href="#">Revenue</a>
+    </nav>
+    <div class="gym">Iron Peak Gym · Admin</div>
+  </aside>
+  <main>
+    <header class="page">
+      <div>
+        <h1>Members</h1>
+        <p class="sub">248 active · manage profiles, plans, and status</p>
+      </div>
+      <button class="btn">Add member</button>
+    </header>
+    <div class="toolbar">
+      <input placeholder="Search name, phone, email…" value="Maya" />
+      <select><option>All statuses</option><option>Active</option><option>Expiring</option><option>Frozen</option><option>Expired</option></select>
+    </div>
+    <div class="layout">
+      <div class="panel">
+        <table>
+          <thead><tr><th>Name</th><th>Plan</th><th>Status</th><th>Ends</th></tr></thead>
+          <tbody>
+            <tr class="selected"><td>Maya Chen</td><td>Monthly Unlimited</td><td><span class="badge warn">Expiring</span></td><td>Dec 18</td></tr>
+            <tr><td>Omar Haddad</td><td>Quarterly</td><td><span class="badge ok">Active</span></td><td>Mar 12</td></tr>
+            <tr><td>Leila Nassif</td><td>Class Pack 10</td><td><span class="badge ok">Active</span></td><td>Jan 4</td></tr>
+            <tr><td>Chris Park</td><td>Monthly Unlimited</td><td><span class="badge ok">Active</span></td><td>Jan 9</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="detail">
+        <h2>Maya Chen</h2>
+        <p class="meta">maya.chen@email.com · +1 555 0142</p>
+        <div class="field"><label>Status</label><span class="badge warn">Expiring in 3 days</span></div>
+        <div class="field"><label>Current plan</label><div>Monthly Unlimited · $79/mo</div></div>
+        <div class="field"><label>Notes</label><div>Prefers morning classes. Interested in PT intro.</div></div>
+        <h3 style="font-family:Syne,sans-serif;font-size:16px;margin:20px 0 8px">Payment history</h3>
+        <div class="pay"><span>Dec 1 · Membership</span><strong>$79.00</strong></div>
+        <div class="pay"><span>Nov 1 · Membership</span><strong>$79.00</strong></div>
+        <div class="pay"><span>Oct 1 · Membership</span><strong>$79.00</strong></div>
+        <button class="btn" style="margin-top:20px;width:100%">Renew subscription</button>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

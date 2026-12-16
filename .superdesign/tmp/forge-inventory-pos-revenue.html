@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Forge — Inventory · Sell · Revenue</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Syne:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --shell:#0F1210; --lime:#B8F53A; --surface:#FFF; --muted:#F4F6F3; --text:#121612; --subtle:#6B7368; --border:#E2E6DE; --ok:#1F8A4C; --warn:#C47A12; --danger:#C23B2A; --radius:10px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "DM Sans", sans-serif; background: var(--muted); color: var(--text); padding: 32px; }
+    h1 { font-family: Syne, sans-serif; font-size: 28px; margin-bottom: 8px; }
+    .note { color: var(--subtle); margin-bottom: 28px; }
+    .screens { display: grid; gap: 28px; }
+    .screen { background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .screen-label { background: var(--shell); color: var(--lime); font-family: Syne, sans-serif; padding: 12px 18px; font-size: 14px; }
+    .body { padding: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { text-align: left; color: var(--subtle); font-weight: 500; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    td { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #FEF3D8; color: var(--warn); }
+    .ok { background: #E5F6EC; color: var(--ok); }
+    .pos { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 16px; }
+    .product { border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .cart { background: var(--muted); border-radius: 10px; padding: 16px; }
+    .btn { background: var(--lime); color: var(--shell); border: none; border-radius: 8px; height: 40px; padding: 0 16px; font-weight: 600; width: 100%; margin-top: 12px; font-family: inherit; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+    .kpi { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .kpi .v { font-family: Syne, sans-serif; font-size: 24px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Forge — Inventory, Sell, Revenue</h1>
+  <p class="note">Design mockups (same system as Dashboard / Members). Superdesign canvas unavailable without login; these HTML mockups + the running app are the review surface.</p>
+  <div class="screens">
+    <div class="screen">
+      <div class="screen-label">Inventory</div>
+      <div class="body">
+        <table>
+          <thead><tr><th>Product</th><th>SKU</th><th>Stock</th><th>Price</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>Whey Protein 2lb</td><td>SUP-01</td><td>4</td><td>$42.00</td><td><span class="badge">Low</span></td></tr>
+            <tr><td>Lifting Belt M</td><td>ACC-12</td><td>2</td><td>$58.00</td><td><span class="badge">Low</span></td></tr>
+            <tr><td>Gym Towel</td><td>MER-03</td><td>6</td><td>$12.00</td><td><span class="badge">Low</span></td></tr>
+            <tr><td>Electrolyte Drink</td><td>DRK-02</td><td>48</td><td>$3.50</td><td><span class="badge ok">OK</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="screen-label">Sell / POS</div>
+      <div class="body pos">
+        <div>
+          <div class="product"><div><strong>Electrolyte Drink</strong><div style="color:var(--subtle);font-size:12px">48 in stock</div></div><div>$3.50</div></div>
+          <div class="product"><div><strong>Whey Protein 2lb</strong><div style="color:var(--subtle);font-size:12px">4 in stock</div></div><div>$42.00</div></div>
+          <div class="product"><div><strong>Gym Towel</strong><div style="color:var(--subtle);font-size:12px">6 in stock</div></div><div>$12.00</div></div>
+        </div>
+        <div class="cart">
+          <strong>Cart</strong>
+          <div style="margin-top:12px;font-size:14px;display:flex;justify-content:space-between"><span>Electrolyte ×2</span><span>$7.00</span></div>
+          <div style="margin-top:8px;font-size:14px;display:flex;justify-content:space-between"><span>Gym Towel ×1</span><span>$12.00</span></div>
+          <div style="margin-top:16px;font-family:Syne,sans-serif;font-size:22px;display:flex;justify-content:space-between"><span>Total</span><span>$19.00</span></div>
+          <button class="btn">Complete sale</button>
+        </div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="screen-label">Revenue</div>
+      <div class="body">
+        <div class="kpis">
+          <div class="kpi"><div style="color:var(--subtle);font-size:13px">Period total</div><div class="v">$10,640</div></div>
+          <div class="kpi"><div style="color:var(--subtle);font-size:13px">Memberships</div><div class="v">$9,210</div></div>
+          <div class="kpi"><div style="color:var(--subtle);font-size:13px">Retail</div><div class="v">$1,430</div></div>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>Source</th><th>Description</th><th>Amount</th></tr></thead>
+          <tbody>
+            <tr><td>Dec 16</td><td>Membership</td><td>Maya Chen · renew</td><td>$79.00</td></tr>
+            <tr><td>Dec 16</td><td>Retail</td><td>Electrolyte ×2 + towel</td><td>$19.00</td></tr>
+            <tr><td>Dec 15</td><td>Membership</td><td>Omar Haddad · quarterly</td><td>$199.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
