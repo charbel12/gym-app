@@ -90,7 +90,7 @@ export default async function MemberDetailPage({
                       <p className="font-medium">{s.planName}</p>
                       <p className="text-xs text-[var(--sc-subtle)]">
                         {s.startDate} → {s.endDate} ·{" "}
-                        {formatMoney(s.planPriceCents, settings.currency)}
+                        {formatMoney(s.planPriceCents, settings)}
                       </p>
                     </div>
                     <StatusBadge status={s.status} />
@@ -131,7 +131,7 @@ export default async function MemberDetailPage({
                     <TableCell>{p.paidAt.slice(0, 10)}</TableCell>
                     <TableCell>{p.note || p.method}</TableCell>
                     <TableCell className="text-right font-medium">
-                      {formatMoney(p.amountCents, settings.currency)}
+                      {formatMoney(p.amountCents, settings)}
                     </TableCell>
                   </TableRow>
                 ))}

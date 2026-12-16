@@ -11,6 +11,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { CurrencySwitcher } from "@/components/currency-switcher";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -25,9 +26,13 @@ const links = [
 export function MobileNav({
   gymName,
   coaches,
+  currency,
+  usdToLbpRate,
 }: {
   gymName: string;
   coaches: string[];
+  currency: string;
+  usdToLbpRate: number;
 }) {
   const pathname = usePathname();
 
@@ -74,15 +79,18 @@ export function MobileNav({
               );
             })}
           </nav>
-          <div className="mt-6 border-t border-[#222] pt-3">
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#777]">
-              Coaches
-            </p>
-            <ul className="space-y-1 text-xs text-[#b3b3b3]">
-              {coaches.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
+          <div className="mt-6 space-y-4 border-t border-[#222] pt-3">
+            <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
+            <div>
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#777]">
+                Coaches
+              </p>
+              <ul className="space-y-1 text-xs text-[#b3b3b3]">
+                {coaches.map((name) => (
+                  <li key={name}>{name}</li>
+                ))}
+              </ul>
+            </div>
           </div>
         </SheetContent>
       </Sheet>

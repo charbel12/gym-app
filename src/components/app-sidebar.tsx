@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
+import { CurrencySwitcher } from "@/components/currency-switcher";
 
 const links = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -26,9 +27,13 @@ const links = [
 export function AppSidebar({
   gymName,
   coaches,
+  currency,
+  usdToLbpRate,
 }: {
   gymName: string;
   coaches: string[];
+  currency: string;
+  usdToLbpRate: number;
 }) {
   const pathname = usePathname();
 
@@ -61,15 +66,18 @@ export function AppSidebar({
           );
         })}
       </nav>
-      <div className="space-y-2 border-t border-[#222] px-2 pt-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">
-          Coaches
-        </p>
-        <ul className="space-y-1 text-[11px] text-[#b3b3b3]">
-          {coaches.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ul>
+      <div className="space-y-3 border-t border-[#222] px-2 pt-3">
+        <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">
+            Coaches
+          </p>
+          <ul className="mt-1 space-y-1 text-[11px] text-[#b3b3b3]">
+            {coaches.map((name) => (
+              <li key={name}>{name}</li>
+            ))}
+          </ul>
+        </div>
         <form action={logoutAction}>
           <Button
             type="submit"

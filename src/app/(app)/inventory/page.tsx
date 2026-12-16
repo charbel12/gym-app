@@ -70,7 +70,7 @@ export default async function InventoryPage() {
                     <TableCell>{p.sku}</TableCell>
                     <TableCell>{p.quantityOnHand}</TableCell>
                     <TableCell>
-                      {formatMoney(p.priceCents, settings.currency)}
+                      {formatMoney(p.priceCents, settings)}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={low ? "low" : "ok"} />

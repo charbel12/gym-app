@@ -56,7 +56,7 @@ export default async function PlansPage() {
                 </TableCell>
                 <TableCell>{p.durationDays} days</TableCell>
                 <TableCell>
-                  {formatMoney(p.priceCents, settings.currency)}
+                  {formatMoney(p.priceCents, settings)}
                 </TableCell>
                 <TableCell>{p.classCredits ?? "—"}</TableCell>
                 <TableCell>

@@ -24,6 +24,7 @@ export function getSettings() {
       id: 0,
       gymName: "Spring Club",
       currency: "USD",
+      usdToLbpRate: 89500,
       coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
       adminPasswordHash: null,
     }

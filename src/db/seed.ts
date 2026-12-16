@@ -40,6 +40,7 @@ export function seedDatabase() {
     .values({
       gymName: "Spring Club",
       currency: "USD",
+      usdToLbpRate: 89500,
       coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
     })
     .run();

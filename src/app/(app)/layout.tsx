@@ -28,10 +28,20 @@ export default async function AppLayout({
     <div className="flex min-h-screen flex-col md:flex-row">
       <div className="hidden md:block">
         <div className="sticky top-0 h-screen">
-          <AppSidebar gymName={settings.gymName} coaches={coaches} />
+          <AppSidebar
+            gymName={settings.gymName}
+            coaches={coaches}
+            currency={settings.currency}
+            usdToLbpRate={settings.usdToLbpRate}
+          />
         </div>
       </div>
-      <MobileNav gymName={settings.gymName} coaches={coaches} />
+      <MobileNav
+        gymName={settings.gymName}
+        coaches={coaches}
+        currency={settings.currency}
+        usdToLbpRate={settings.usdToLbpRate}
+      />
       <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
     </div>
   );

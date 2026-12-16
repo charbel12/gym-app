@@ -12,11 +12,13 @@ import {
   products,
   saleItems,
   sales,
+  settings,
   stockMoves,
   subscriptions,
 } from "@/db/schema";
 import { clearSession, createSession, verifyPassword } from "@/lib/auth";
-import { dollarsToCents } from "@/lib/money";
+import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import { getSettings } from "@/lib/queries";
 
 function nowIso() {
   return formatISO(new Date());
@@ -42,6 +44,50 @@ export async function loginAction(formData: FormData) {
 export async function logoutAction() {
   await clearSession();
   redirect("/login");
+}
+
+export async function setDisplayCurrencyAction(formData: FormData) {
+  const currency = normalizeCurrency(String(formData.get("currency") || "USD"));
+  const row = getSettings();
+  if (row.id) {
+    db.update(settings)
+      .set({ currency })
+      .where(eq(settings.id, row.id))
+      .run();
+  } else {
+    db.insert(settings)
+      .values({
+        gymName: "Spring Club",
+        currency,
+        usdToLbpRate: 89500,
+        coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
+      })
+      .run();
+  }
+  revalidateAll();
+}
+
+export async function setUsdToLbpRateAction(formData: FormData) {
+  const rate = Math.max(1, Math.round(Number(formData.get("usdToLbpRate") || 0)));
+  if (!rate) return { error: "Enter a valid LBP per USD rate" };
+  const row = getSettings();
+  if (row.id) {
+    db.update(settings)
+      .set({ usdToLbpRate: rate })
+      .where(eq(settings.id, row.id))
+      .run();
+  }
+  revalidateAll();
+  return { ok: true };
+}
+
+function priceFromForm(formData: FormData, field = "price") {
+  const s = getSettings();
+  return displayToUsdCents(
+    String(formData.get(field) || "0"),
+    s.currency,
+    s.usdToLbpRate,
+  );
 }
 
 export async function createMemberAction(formData: FormData) {
@@ -88,7 +134,7 @@ export async function updateMemberAction(formData: FormData) {
 export async function createPlanAction(formData: FormData) {
   const name = String(formData.get("name") || "").trim();
   const durationDays = Number(formData.get("durationDays"));
-  const priceCents = dollarsToCents(String(formData.get("price") || "0"));
+  const priceCents = priceFromForm(formData, "price");
   const classCreditsRaw = String(formData.get("classCredits") || "");
   if (!name || !durationDays) return { error: "Name and duration required" };
   db.insert(plans)
@@ -237,7 +283,7 @@ export async function freezeSubscriptionAction(formData: FormData) {
 export async function createProductAction(formData: FormData) {
   const name = String(formData.get("name") || "").trim();
   const sku = String(formData.get("sku") || "").trim();
-  const priceCents = dollarsToCents(String(formData.get("price") || "0"));
+  const priceCents = priceFromForm(formData, "price");
   const quantityOnHand = Number(formData.get("quantity") || 0);
   const lowStockThreshold = Number(formData.get("lowStockThreshold") || 5);
   if (!name || !sku) return { error: "Name and SKU required" };
@@ -377,7 +423,7 @@ export async function completeSaleAction(formData: FormData) {
 
 export async function recordPaymentAction(formData: FormData) {
   const memberId = Number(formData.get("memberId"));
-  const amountCents = dollarsToCents(String(formData.get("amount") || "0"));
+  const amountCents = priceFromForm(formData, "amount");
   const method = String(formData.get("method") || "cash");
   const note = String(formData.get("note") || "") || null;
   if (!memberId || amountCents <= 0) return { error: "Invalid payment" };

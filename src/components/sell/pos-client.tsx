@@ -15,10 +15,13 @@ type Product = {
 export function PosClient({
   products,
   currency,
+  usdToLbpRate,
 }: {
   products: Product[];
   currency: string;
+  usdToLbpRate: number;
 }) {
+  const money = { currency, usdToLbpRate };
   const [cart, setCart] = useState<Record<number, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -107,7 +110,7 @@ export function PosClient({
               </p>
             </div>
             <p className="font-semibold">
-              {formatMoney(p.priceCents, currency)}
+              {formatMoney(p.priceCents, money)}
             </p>
           </button>
         ))}
@@ -135,14 +138,14 @@ export function PosClient({
                 >
                   {product.name} ×{quantity}
                 </button>
-                <span>{formatMoney(lineTotal, currency)}</span>
+                <span>{formatMoney(lineTotal, money)}</span>
               </li>
             ))}
           </ul>
         )}
         <div className="mt-4 flex items-center justify-between font-[family-name:var(--font-display)] text-2xl">
           <span>Total</span>
-          <span>{formatMoney(total, currency)}</span>
+          <span>{formatMoney(total, money)}</span>
         </div>
         {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
         {success ? (

@@ -53,7 +53,7 @@ export default async function DashboardPage() {
           },
           {
             label: "Today’s income",
-            value: formatMoney(data.todayIncome, settings.currency),
+            value: formatMoney(data.todayIncome, settings),
             hint: "Memberships + retail",
           },
           {
@@ -128,7 +128,7 @@ export default async function DashboardPage() {
                   key={d.date}
                   className="sc-bar flex-1 bg-[var(--sc-yellow)]"
                   style={{ height }}
-                  title={`${d.date}: ${formatMoney(total, settings.currency)}`}
+                  title={`${d.date}: ${formatMoney(total, settings)}`}
                 />
               );
             })}
@@ -139,7 +139,7 @@ export default async function DashboardPage() {
               Memberships{" "}
               {formatMoney(
                 data.days.reduce((s, d) => s + d.membership, 0),
-                settings.currency,
+                settings,
               )}
             </span>
             <span>
@@ -147,7 +147,7 @@ export default async function DashboardPage() {
               Retail{" "}
               {formatMoney(
                 data.days.reduce((s, d) => s + d.retail, 0),
-                settings.currency,
+                settings,
               )}
             </span>
           </div>

@@ -78,7 +78,7 @@ export default async function RevenuePage({
           >
             <p className="text-sm text-[var(--sc-subtle)]">{kpi.label}</p>
             <p className="mt-2 font-[family-name:var(--font-display)] text-3xl tracking-tight">
-              {formatMoney(kpi.value, settings.currency)}
+              {formatMoney(kpi.value, settings)}
             </p>
           </div>
         ))}
@@ -116,7 +116,7 @@ export default async function RevenuePage({
                   </TableCell>
                   <TableCell>{e.description}</TableCell>
                   <TableCell className="text-right font-medium">
-                    {formatMoney(e.amountCents, settings.currency)}
+                    {formatMoney(e.amountCents, settings)}
                   </TableCell>
                 </TableRow>
               ))}

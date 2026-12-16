@@ -18,6 +18,7 @@ Open those HTML files in a browser, or use the running app (same look).
 - Next.js (App Router) + TypeScript + Tailwind + shadcn/ui
 - SQLite via Drizzle (`data/gym.sqlite`) — **$0** locally, no cloud secrets required
 - Simple admin password session (`FORGE_ADMIN_PASSWORD`, default `forge-admin`)
+- Display currency switcher: **USD / LBP** with editable LBP-per-USD rate (amounts stored as USD cents)
 
 ## Run locally
 

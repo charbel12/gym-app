@@ -15,7 +15,11 @@ export default async function SellPage() {
         title="Sell"
         description="Quick retail checkout — stock updates automatically"
       />
-      <PosClient products={products} currency={settings.currency} />
+      <PosClient
+        products={products}
+        currency={settings.currency}
+        usdToLbpRate={settings.usdToLbpRate}
+      />
     </div>
   );
 }

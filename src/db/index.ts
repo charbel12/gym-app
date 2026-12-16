@@ -21,6 +21,7 @@ function createDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       gym_name TEXT NOT NULL DEFAULT 'Spring Club',
       currency TEXT NOT NULL DEFAULT 'USD',
+      usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500,
       coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat',
       admin_password_hash TEXT
     );
@@ -32,6 +33,11 @@ function createDb() {
   if (!settingsCols.some((c) => c.name === "coaches")) {
     sqlite.exec(
       "ALTER TABLE settings ADD COLUMN coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat'",
+    );
+  }
+  if (!settingsCols.some((c) => c.name === "usd_to_lbp_rate")) {
+    sqlite.exec(
+      "ALTER TABLE settings ADD COLUMN usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500",
     );
   }
 

@@ -93,7 +93,7 @@ export function PlanForms({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="price">Price</Label>
+              <Label htmlFor="price">Price (current currency)</Label>
               <Input
                 id="price"
                 name="price"

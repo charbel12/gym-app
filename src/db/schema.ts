@@ -4,6 +4,8 @@ export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymName: text("gym_name").notNull().default("Spring Club"),
   currency: text("currency").notNull().default("USD"),
+  /** How many LBP equal 1 USD (display conversion; amounts stored as USD cents). */
+  usdToLbpRate: integer("usd_to_lbp_rate").notNull().default(89500),
   coaches: text("coaches")
     .notNull()
     .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),

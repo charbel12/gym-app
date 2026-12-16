@@ -72,7 +72,7 @@ export function InventoryForms({
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="price">Price</Label>
+                <Label htmlFor="price">Price (current)</Label>
                 <Input
                   id="price"
                   name="price"
