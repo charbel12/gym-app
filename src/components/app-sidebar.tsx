@@ -55,6 +55,7 @@ export function AppSidebar({
             <Link
               key={href}
               href={href}
+              prefetch
               className={cn(
                 "flex items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[#b3b3b3] transition-colors duration-150 hover:text-white",
                 active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
