@@ -1,19 +1,17 @@
-import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 import { isAuthenticated } from "@/lib/auth";
 import { ensureSeeded, getSettings } from "@/lib/queries";
 
-/** Admin console is fully request-dynamic (SQLite + session). */
-export const instant = false;
-
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  await connection();
+  // Touch cookies so the segment is request-dynamic (auth + SQLite).
+  await cookies();
   if (!(await isAuthenticated())) {
     redirect("/login");
   }

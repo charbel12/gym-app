@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { InventoryForms } from "@/components/inventory/inventory-forms";
@@ -14,7 +13,6 @@ import { formatMoney } from "@/lib/money";
 import { ensureSeeded, getSettings, listAllProducts } from "@/lib/queries";
 
 export default async function InventoryPage() {
-  await connection();
   ensureSeeded();
   const products = listAllProducts();
   const settings = getSettings();

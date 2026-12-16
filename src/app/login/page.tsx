@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { loginAction } from "@/lib/actions";
 import { isAuthenticated } from "@/lib/auth";
@@ -6,14 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export const instant = false;
-
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await connection();
+  await cookies();
   if (await isAuthenticated()) redirect("/");
   const params = await searchParams;
 

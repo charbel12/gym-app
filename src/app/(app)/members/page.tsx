@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { connection } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,6 @@ export default async function MembersPage({
 }: {
   searchParams: Promise<{ q?: string; id?: string }>;
 }) {
-  await connection();
   ensureSeeded();
   const params = await searchParams;
   const members = listMembers(params.q);

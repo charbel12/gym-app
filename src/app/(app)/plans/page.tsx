@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { PlanForms } from "@/components/plans/plan-forms";
@@ -19,7 +18,6 @@ import {
 } from "@/lib/queries";
 
 export default async function PlansPage() {
-  await connection();
   ensureSeeded();
   const plans = listPlans();
   const settings = getSettings();

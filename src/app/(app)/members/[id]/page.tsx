@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { MemberForms } from "@/components/members/member-forms";
@@ -26,7 +25,6 @@ export default async function MemberDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await connection();
   ensureSeeded();
   const { id } = await params;
   const detail = getMemberDetail(Number(id));

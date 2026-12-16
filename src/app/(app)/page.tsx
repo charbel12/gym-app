@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { connection } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -14,7 +13,6 @@ import { formatMoney } from "@/lib/money";
 import { ensureSeeded, getDashboard, getSettings } from "@/lib/queries";
 
 export default async function DashboardPage() {
-  await connection();
   ensureSeeded();
   const settings = getSettings();
   const data = getDashboard();

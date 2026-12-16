@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { formatISO, subDays } from "date-fns";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -19,7 +18,6 @@ export default async function RevenuePage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
-  await connection();
   ensureSeeded();
   const params = await searchParams;
   const today = formatISO(new Date(), { representation: "date" });
