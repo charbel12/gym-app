@@ -8,6 +8,7 @@ import {
   faCartShopping,
   faCreditCard,
   faGaugeHigh,
+  faGear,
   faUsers,
   faWallet,
 } from "@fortawesome/free-solid-svg-icons";
@@ -21,7 +22,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { CurrencySwitcher } from "@/components/currency-switcher";
+import { ModeSwitch } from "@/components/mode-switch";
+import { SyncStatus } from "@/components/sync-status";
 import { cn } from "@/lib/utils";
+import type { AppMode } from "@/data/context";
+import type { SyncStatusView } from "@/data/sync";
 
 const links = [
   { href: "/", label: "Dashboard", icon: faGaugeHigh },
@@ -30,6 +35,7 @@ const links = [
   { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
   { href: "/sell", label: "Sell", icon: faCartShopping },
   { href: "/revenue", label: "Revenue", icon: faWallet },
+  { href: "/settings", label: "Settings", icon: faGear },
 ];
 
 export function MobileNav({
@@ -37,11 +43,17 @@ export function MobileNav({
   coaches,
   currency,
   usdToLbpRate,
+  mode,
+  hosted,
+  syncStatus,
 }: {
   gymName: string;
   coaches: string[];
   currency: string;
   usdToLbpRate: number;
+  mode: AppMode;
+  hosted: boolean;
+  syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
 
@@ -90,6 +102,8 @@ export function MobileNav({
             })}
           </nav>
           <div className="mt-6 space-y-4 border-t border-[#222] pt-3">
+            <ModeSwitch mode={mode} locked={hosted} />
+            <SyncStatus status={syncStatus} compact />
             <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
             <div>
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#777]">

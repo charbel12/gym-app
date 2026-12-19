@@ -27,12 +27,12 @@ export default async function MemberDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  ensureSeeded();
+  await ensureSeeded();
   const { id } = await params;
-  const detail = getMemberDetail(Number(id));
+  const detail = await getMemberDetail(Number(id));
   if (!detail) notFound();
-  const settings = getSettings();
-  const plans = listPlans(true);
+  const settings = await getSettings();
+  const plans = await listPlans(true);
   const { member, subscriptions, payments } = detail;
 
   return (

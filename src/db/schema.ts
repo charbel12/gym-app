@@ -1,7 +1,34 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+export const gyms = sqliteTable("gyms", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  mode: text("mode", { enum: ["local", "cloud"] })
+    .notNull()
+    .default("local"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .references(() => gyms.id),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ["owner", "desk"] })
+    .notNull()
+    .default("desk"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export const settings = sqliteTable("settings", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   gymName: text("gym_name").notNull().default("Spring Club"),
   currency: text("currency").notNull().default("USD"),
   /** How many LBP equal 1 USD (display conversion; amounts stored as USD cents). */
@@ -10,10 +37,18 @@ export const settings = sqliteTable("settings", {
     .notNull()
     .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),
   adminPasswordHash: text("admin_password_hash"),
+  mode: text("mode", { enum: ["local", "cloud"] })
+    .notNull()
+    .default("local"),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const members = sqliteTable("members", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   fullName: text("full_name").notNull(),
   email: text("email"),
   phone: text("phone"),
@@ -29,6 +64,10 @@ export const members = sqliteTable("members", {
 
 export const plans = sqliteTable("plans", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   name: text("name").notNull(),
   description: text("description"),
   durationDays: integer("duration_days").notNull(),
@@ -36,10 +75,15 @@ export const plans = sqliteTable("plans", {
   classCredits: integer("class_credits"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const subscriptions = sqliteTable("subscriptions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   memberId: integer("member_id")
     .notNull()
     .references(() => members.id),
@@ -55,10 +99,15 @@ export const subscriptions = sqliteTable("subscriptions", {
   endDate: text("end_date").notNull(),
   frozenAt: text("frozen_at"),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const payments = sqliteTable("payments", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   memberId: integer("member_id")
     .notNull()
     .references(() => members.id),
@@ -68,10 +117,15 @@ export const payments = sqliteTable("payments", {
   note: text("note"),
   paidAt: text("paid_at").notNull(),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const products = sqliteTable("products", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   name: text("name").notNull(),
   sku: text("sku").notNull(),
   priceCents: integer("price_cents").notNull(),
@@ -79,29 +133,44 @@ export const products = sqliteTable("products", {
   lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const stockMoves = sqliteTable("stock_moves", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   productId: integer("product_id")
     .notNull()
     .references(() => products.id),
   delta: integer("delta").notNull(),
   reason: text("reason").notNull(),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const sales = sqliteTable("sales", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   totalCents: integer("total_cents").notNull(),
   method: text("method").notNull().default("cash"),
   note: text("note"),
   soldAt: text("sold_at").notNull(),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
 
 export const saleItems = sqliteTable("sale_items", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
   saleId: integer("sale_id")
     .notNull()
     .references(() => sales.id),
@@ -111,4 +180,54 @@ export const saleItems = sqliteTable("sale_items", {
   quantity: integer("quantity").notNull(),
   unitPriceCents: integer("unit_price_cents").notNull(),
   lineTotalCents: integer("line_total_cents").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
 });
+
+export const syncOutbox = sqliteTable("sync_outbox", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .references(() => gyms.id),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  op: text("op", { enum: ["upsert", "delete"] })
+    .notNull()
+    .default("upsert"),
+  payload: text("payload").notNull(),
+  createdAt: text("created_at").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+});
+
+export const syncState = sqliteTable("sync_state", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .references(() => gyms.id),
+  pullCursor: text("pull_cursor"),
+  lastSyncAt: text("last_sync_at"),
+  lastError: text("last_error"),
+  status: text("status", {
+    enum: ["idle", "synced", "pending", "error", "offline"],
+  })
+    .notNull()
+    .default("idle"),
+  hostedKind: text("hosted_kind", { enum: ["turso", "mock"] })
+    .notNull()
+    .default("mock"),
+});
+
+export const BUSINESS_TABLES = [
+  "settings",
+  "members",
+  "plans",
+  "subscriptions",
+  "payments",
+  "products",
+  "stock_moves",
+  "sales",
+  "sale_items",
+  "users",
+] as const;
+
+export type BusinessTable = (typeof BUSINESS_TABLES)[number];

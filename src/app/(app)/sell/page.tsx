@@ -3,9 +3,9 @@ import { PosClient } from "@/components/sell/pos-client";
 import { ensureSeeded, getSettings, listProducts } from "@/lib/queries";
 
 export default async function SellPage() {
-  ensureSeeded();
-  const products = listProducts().filter((p) => p.quantityOnHand > 0);
-  const settings = getSettings();
+  await ensureSeeded();
+  const products = (await listProducts()).filter((p) => p.quantityOnHand > 0);
+  const settings = await getSettings();
 
   return (
     <div>

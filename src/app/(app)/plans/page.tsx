@@ -18,10 +18,10 @@ import {
 } from "@/lib/queries";
 
 export default async function PlansPage() {
-  ensureSeeded();
-  const plans = listPlans();
-  const settings = getSettings();
-  const subs = listSubscriptions();
+  await ensureSeeded();
+  const plans = await listPlans();
+  const settings = await getSettings();
+  const subs = await listSubscriptions();
 
   return (
     <div>

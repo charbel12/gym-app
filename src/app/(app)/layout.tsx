@@ -3,7 +3,11 @@ import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 import { NavProgress } from "@/components/nav-progress";
-import { isAuthenticated } from "@/lib/auth";
+import { getAppMode } from "@/data/context";
+import { maybeSyncOnRequest } from "@/data/sync";
+import { isHostedProcess } from "@/data/context";
+import { getCloudSession, isAuthenticated } from "@/lib/auth";
+import { signCloudSession } from "@/lib/auth";
 import { ensureSeeded, getSettings } from "@/lib/queries";
 
 export default async function AppLayout({
@@ -11,17 +15,28 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Touch cookies so the segment is request-dynamic (auth + SQLite).
   await cookies();
   if (!(await isAuthenticated())) {
     redirect("/login");
   }
-  ensureSeeded();
-  const settings = getSettings();
+  await ensureSeeded();
+  const settings = await getSettings();
+  const mode = await getAppMode();
+  const session = await getCloudSession();
+  const token = session
+    ? signCloudSession({
+        userId: session.userId,
+        gymId: session.gymId,
+        email: session.email,
+        role: session.role,
+      })
+    : null;
+  const syncStatus = await maybeSyncOnRequest(token);
   const coaches = settings.coaches
     .split("|")
     .map((c) => c.trim())
     .filter(Boolean);
+  const hosted = isHostedProcess();
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -33,6 +48,9 @@ export default async function AppLayout({
             coaches={coaches}
             currency={settings.currency}
             usdToLbpRate={settings.usdToLbpRate}
+            mode={mode}
+            hosted={hosted}
+            syncStatus={syncStatus}
           />
         </div>
       </div>
@@ -41,6 +59,9 @@ export default async function AppLayout({
         coaches={coaches}
         currency={settings.currency}
         usdToLbpRate={settings.usdToLbpRate}
+        mode={mode}
+        hosted={hosted}
+        syncStatus={syncStatus}
       />
       <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
     </div>

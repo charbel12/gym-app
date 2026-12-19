@@ -13,9 +13,9 @@ import { formatMoney } from "@/lib/money";
 import { ensureSeeded, getSettings, listAllProducts } from "@/lib/queries";
 
 export default async function InventoryPage() {
-  ensureSeeded();
-  const products = listAllProducts();
-  const settings = getSettings();
+  await ensureSeeded();
+  const products = await listAllProducts();
+  const settings = await getSettings();
   const lowCount = products.filter(
     (p) => p.active && p.quantityOnHand <= p.lowStockThreshold,
   ).length;

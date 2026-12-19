@@ -1,3 +1,6 @@
 import { seedDatabase } from "../src/db/seed";
 
-seedDatabase();
+seedDatabase().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
