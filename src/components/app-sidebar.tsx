@@ -7,6 +7,7 @@ import {
   faCartShopping,
   faCreditCard,
   faGaugeHigh,
+  faGear,
   faRightFromBracket,
   faUsers,
   faWallet,
@@ -16,6 +17,10 @@ import { logoutAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
 import { CurrencySwitcher } from "@/components/currency-switcher";
+import { ModeSwitch } from "@/components/mode-switch";
+import { SyncStatus } from "@/components/sync-status";
+import type { AppMode } from "@/data/context";
+import type { SyncStatusView } from "@/data/sync";
 
 const links = [
   { href: "/", label: "Dashboard", icon: faGaugeHigh },
@@ -24,6 +29,7 @@ const links = [
   { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
   { href: "/sell", label: "Sell", icon: faCartShopping },
   { href: "/revenue", label: "Revenue", icon: faWallet },
+  { href: "/settings", label: "Settings", icon: faGear },
 ];
 
 export function AppSidebar({
@@ -31,22 +37,28 @@ export function AppSidebar({
   coaches,
   currency,
   usdToLbpRate,
+  mode,
+  canSwitchMode,
+  syncStatus,
 }: {
   gymName: string;
   coaches: string[];
   currency: string;
   usdToLbpRate: number;
+  mode: AppMode;
+  canSwitchMode: boolean;
+  syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
 
   return (
-    <aside className="flex h-full w-[200px] shrink-0 flex-col gap-5 border-r border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-4 text-white">
+    <aside className="flex h-full w-[200px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-4 text-white">
       <div className="px-2">
         <div className="font-[family-name:var(--font-display)] text-lg font-bold leading-tight tracking-tight text-[var(--sc-yellow)]">
           {gymName}
         </div>
         <p className="mt-0.5 text-[10px] uppercase tracking-wider text-[#888]">
-          Admin
+          {mode === "cloud" ? "Cloud" : "Local only"}
         </p>
       </div>
       <nav className="flex flex-1 flex-col gap-0.5">
@@ -70,6 +82,8 @@ export function AppSidebar({
         })}
       </nav>
       <div className="space-y-3 border-t border-[#222] px-2 pt-3">
+        <ModeSwitch mode={mode} locked={!canSwitchMode} />
+        <SyncStatus status={syncStatus} compact />
         <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">

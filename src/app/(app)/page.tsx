@@ -13,9 +13,9 @@ import { formatMoney } from "@/lib/money";
 import { ensureSeeded, getDashboard, getSettings } from "@/lib/queries";
 
 export default async function DashboardPage() {
-  ensureSeeded();
-  const settings = getSettings();
-  const data = getDashboard();
+  await ensureSeeded();
+  const settings = await getSettings();
+  const data = await getDashboard();
   const maxBar = Math.max(
     ...data.days.map((d) => d.membership + d.retail),
     1,

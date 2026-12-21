@@ -26,6 +26,61 @@ function getDataDir() {
   return dir;
 }
 
+const CLOUD_ENV_KEYS = [
+  "SPRING_CLUB_CLOUD_URL",
+  "SPRING_CLUB_SESSION_SECRET",
+  "SPRING_CLUB_MODE",
+  "TURSO_DATABASE_URL",
+  "TURSO_AUTH_TOKEN",
+];
+
+function parseEnvFile(filePath) {
+  const text = fs.readFileSync(filePath, "utf8");
+  /** @type {Record<string, string>} */
+  const values = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+/**
+ * Packaged desks rarely have shell env. Load cloud settings from cloud.env
+ * next to the app data. Existing process env wins so installers/CI can override.
+ */
+function applyCloudEnvFile() {
+  const candidates = [
+    path.join(app.getPath("userData"), "cloud.env"),
+    path.join(getDataDir(), "cloud.env"),
+  ];
+  if (!app.isPackaged) {
+    candidates.push(path.join(__dirname, "..", "data", "cloud.env"));
+  }
+  for (const filePath of candidates) {
+    if (!fs.existsSync(filePath)) continue;
+    const parsed = parseEnvFile(filePath);
+    for (const key of CLOUD_ENV_KEYS) {
+      if (parsed[key] && !process.env[key]) {
+        process.env[key] = parsed[key];
+      }
+    }
+    return filePath;
+  }
+  return null;
+}
+
 /**
  * Prefer a bundled Node.exe on Windows installers so better-sqlite3 matches
  * the Node ABI from `npm install`. Fall back to Electron-as-Node for local preview.
@@ -78,6 +133,7 @@ function startLocalServer() {
   }
 
   const dataDir = getDataDir();
+  applyCloudEnvFile();
   const { command, electronAsNode } = resolveNodeRunner();
   // Packaged builds rename node_modules → nodejs_modules (electron-builder quirk).
   const modulePath = [

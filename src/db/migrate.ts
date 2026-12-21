@@ -1,0 +1,241 @@
+import type Database from "better-sqlite3";
+
+const CREATE_SQL = `
+CREATE TABLE IF NOT EXISTS gyms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'local',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL REFERENCES gyms(id),
+  email TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'desk',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_gym_email ON users (gym_id, email);
+CREATE TABLE IF NOT EXISTS settings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  gym_name TEXT NOT NULL DEFAULT 'Spring Club',
+  currency TEXT NOT NULL DEFAULT 'USD',
+  usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500,
+  coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat',
+  admin_password_hash TEXT,
+  mode TEXT NOT NULL DEFAULT 'local',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  full_name TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  name TEXT NOT NULL,
+  description TEXT,
+  duration_days INTEGER NOT NULL,
+  price_cents INTEGER NOT NULL,
+  class_credits INTEGER,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  plan_id INTEGER NOT NULL REFERENCES plans(id),
+  status TEXT NOT NULL DEFAULT 'active',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  frozen_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  subscription_id INTEGER REFERENCES subscriptions(id),
+  amount_cents INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT 'cash',
+  note TEXT,
+  paid_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  name TEXT NOT NULL,
+  sku TEXT NOT NULL,
+  price_cents INTEGER NOT NULL,
+  quantity_on_hand INTEGER NOT NULL DEFAULT 0,
+  low_stock_threshold INTEGER NOT NULL DEFAULT 5,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  delta INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sales (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  total_cents INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT 'cash',
+  note TEXT,
+  sold_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sale_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1,
+  sale_id INTEGER NOT NULL REFERENCES sales(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  quantity INTEGER NOT NULL,
+  unit_price_cents INTEGER NOT NULL,
+  line_total_cents INTEGER NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sync_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL REFERENCES gyms(id),
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  op TEXT NOT NULL DEFAULT 'upsert',
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS sync_state (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL REFERENCES gyms(id),
+  pull_cursor TEXT,
+  last_sync_at TEXT,
+  last_error TEXT,
+  status TEXT NOT NULL DEFAULT 'idle',
+  hosted_kind TEXT NOT NULL DEFAULT 'mock'
+);
+`;
+
+const ALTERS: { table: string; column: string; ddl: string }[] = [
+  { table: "settings", column: "coaches", ddl: "ALTER TABLE settings ADD COLUMN coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat'" },
+  { table: "settings", column: "usd_to_lbp_rate", ddl: "ALTER TABLE settings ADD COLUMN usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500" },
+  { table: "settings", column: "gym_id", ddl: "ALTER TABLE settings ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "settings", column: "mode", ddl: "ALTER TABLE settings ADD COLUMN mode TEXT NOT NULL DEFAULT 'local'" },
+  { table: "settings", column: "updated_at", ddl: "ALTER TABLE settings ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "members", column: "gym_id", ddl: "ALTER TABLE members ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "plans", column: "gym_id", ddl: "ALTER TABLE plans ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "plans", column: "updated_at", ddl: "ALTER TABLE plans ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "subscriptions", column: "gym_id", ddl: "ALTER TABLE subscriptions ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "subscriptions", column: "updated_at", ddl: "ALTER TABLE subscriptions ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "payments", column: "gym_id", ddl: "ALTER TABLE payments ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "payments", column: "updated_at", ddl: "ALTER TABLE payments ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "products", column: "gym_id", ddl: "ALTER TABLE products ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "products", column: "updated_at", ddl: "ALTER TABLE products ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "stock_moves", column: "gym_id", ddl: "ALTER TABLE stock_moves ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "stock_moves", column: "updated_at", ddl: "ALTER TABLE stock_moves ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "sales", column: "gym_id", ddl: "ALTER TABLE sales ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "sales", column: "updated_at", ddl: "ALTER TABLE sales ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "sale_items", column: "gym_id", ddl: "ALTER TABLE sale_items ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
+  { table: "sale_items", column: "updated_at", ddl: "ALTER TABLE sale_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+];
+
+function columnNames(sqlite: Database.Database, table: string) {
+  return (
+    sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+  ).map((c) => c.name);
+}
+
+function tableExists(sqlite: Database.Database, table: string) {
+  const row = sqlite
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+    )
+    .get(table) as { name: string } | undefined;
+  return Boolean(row);
+}
+
+export function migrateSqlite(sqlite: Database.Database) {
+  sqlite.exec(CREATE_SQL);
+
+  for (const alter of ALTERS) {
+    if (!tableExists(sqlite, alter.table)) continue;
+    const cols = columnNames(sqlite, alter.table);
+    if (!cols.includes(alter.column)) {
+      sqlite.exec(alter.ddl);
+    }
+  }
+
+  const now = new Date().toISOString();
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO gyms (id, name, mode, created_at) VALUES (1, 'Spring Club', 'local', ?)`,
+    )
+    .run(now);
+
+  const gymCount = sqlite
+    .prepare("SELECT count(*) as c FROM gyms")
+    .get() as { c: number };
+  if (!gymCount.c) {
+    sqlite
+      .prepare(
+        `INSERT INTO gyms (name, mode, created_at) VALUES ('Spring Club', 'local', ?)`,
+      )
+      .run(now);
+  }
+
+  sqlite.exec(`
+    UPDATE settings SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE members SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE plans SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE subscriptions SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE payments SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE products SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE stock_moves SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE sales SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE sale_items SET gym_id = 1 WHERE gym_id IS NULL OR gym_id = 0;
+    UPDATE plans SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE subscriptions SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE payments SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE products SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE stock_moves SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE sales SET updated_at = created_at WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE sale_items SET updated_at = COALESCE((SELECT created_at FROM sales WHERE sales.id = sale_items.sale_id), '') WHERE updated_at IS NULL OR updated_at = '';
+    UPDATE settings SET updated_at = '${now}' WHERE updated_at IS NULL OR updated_at = '';
+  `);
+
+  const sync = sqlite
+    .prepare("SELECT id FROM sync_state WHERE gym_id = 1")
+    .get();
+  if (!sync) {
+    sqlite
+      .prepare(
+        `INSERT INTO sync_state (gym_id, status, hosted_kind) VALUES (1, 'idle', 'mock')`,
+      )
+      .run();
+  }
+}
+
+export const MIGRATE_SQL = CREATE_SQL;
+export const MIGRATE_ALTERS = ALTERS;

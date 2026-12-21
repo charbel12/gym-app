@@ -27,12 +27,12 @@ export default async function MembersPage({
 }: {
   searchParams: Promise<{ q?: string; id?: string }>;
 }) {
-  ensureSeeded();
+  await ensureSeeded();
   const params = await searchParams;
-  const members = listMembers(params.q);
-  const subs = listSubscriptions();
-  const settings = getSettings();
-  const plans = listPlans(true);
+  const members = await listMembers(params.q);
+  const subs = await listSubscriptions();
+  const settings = await getSettings();
+  const plans = await listPlans(true);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   const selected = members.find((m) => m.id === selectedId) ?? null;
   const selectedSubs = selected

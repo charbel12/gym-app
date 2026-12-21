@@ -25,14 +25,14 @@ export default async function RevenuePage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
-  ensureSeeded();
+  await ensureSeeded();
   const params = await searchParams;
   const today = sqlToday();
   const defaultFrom = sqlDaysAgo(30);
   const from = params.from || defaultFrom;
   const to = params.to || today;
-  const settings = getSettings();
-  const revenue = getRevenue(from, to);
+  const settings = await getSettings();
+  const revenue = await getRevenue(from, to);
 
   return (
     <div>

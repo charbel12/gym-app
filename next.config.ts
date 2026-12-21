@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   // Required for the Windows Electron installer (local Node server + native SQLite).
   output: "standalone",
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["better-sqlite3", "@libsql/client", "libsql"],
   turbopack: {
     rules: {
       "*.css": {
