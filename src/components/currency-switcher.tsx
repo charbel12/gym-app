@@ -55,7 +55,7 @@ export function CurrencySwitcher({
             disabled={pending}
             onClick={() => choose(code)}
             className={cn(
-              "h-7 rounded text-[11px] font-semibold transition-colors",
+              "h-7 rounded text-[11px] font-semibold transition-colors duration-150",
               active === code
                 ? "bg-[var(--sc-yellow)] text-[var(--sc-black)]"
                 : "bg-[#1a1a1a] text-[#b3b3b3] hover:text-white",
@@ -87,7 +87,7 @@ export function CurrencySwitcher({
             className="h-7 gap-1 bg-[var(--sc-yellow)] px-2 text-[11px] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             <FaIcon icon={faCheck} className="size-3" />
-            Set
+            {pending ? "…" : "Set"}
           </Button>
         </div>
       </form>

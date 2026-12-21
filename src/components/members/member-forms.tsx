@@ -10,6 +10,7 @@ import {
 import { createMemberAction, updateMemberAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -197,7 +198,11 @@ export function MemberForms({
             disabled={pending || (mode === "create" && plans.length === 0)}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
-            <FaIcon icon={mode === "create" ? faUserPlus : faFloppyDisk} />
+            {pending ? (
+              <Spinner />
+            ) : (
+              <FaIcon icon={mode === "create" ? faUserPlus : faFloppyDisk} />
+            )}
             {pending
               ? "Saving…"
               : mode === "create"

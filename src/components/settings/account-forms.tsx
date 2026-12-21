@@ -6,6 +6,7 @@ import {
   createDeskUserAction,
   resetDeskPasswordAction,
 } from "@/lib/actions";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,6 +62,7 @@ export function ChangePasswordForm() {
         disabled={pending}
         className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
       >
+        {pending ? <Spinner /> : null}
         {pending ? "Saving…" : "Change password"}
       </Button>
     </form>
@@ -119,6 +121,7 @@ export function AddDeskUserForm() {
         disabled={pending}
         className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
       >
+        {pending ? <Spinner /> : null}
         {pending ? "Saving…" : "Add desk user"}
       </Button>
     </form>
@@ -159,6 +162,7 @@ export function ResetDeskPasswordForm({ userId }: { userId: number }) {
         />
       </div>
       <Button type="submit" size="sm" variant="secondary" className="border" disabled={pending}>
+        {pending ? <Spinner /> : null}
         {pending ? "Saving…" : "Reset"}
       </Button>
       {error ? <p className="w-full text-sm text-red-600">{error}</p> : null}

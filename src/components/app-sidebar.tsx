@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import { CurrencySwitcher } from "@/components/currency-switcher";
 import { ModeSwitch } from "@/components/mode-switch";
 import { SyncStatus } from "@/components/sync-status";
@@ -71,7 +71,7 @@ export function AppSidebar({
               href={href}
               prefetch
               className={cn(
-                "flex items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[#b3b3b3] transition-colors duration-150 hover:text-white",
+                "sc-pressable flex items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[#b3b3b3] hover:bg-[#141414] hover:text-white",
                 active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
               )}
             >
@@ -96,14 +96,14 @@ export function AppSidebar({
           </ul>
         </div>
         <form action={logoutAction}>
-          <Button
-            type="submit"
+          <SubmitButton
             variant="ghost"
+            pendingLabel="Signing out…"
             className="h-7 w-full justify-start gap-1.5 px-0 text-[11px] text-[#777] hover:bg-transparent hover:text-white"
           >
             <FaIcon icon={faRightFromBracket} className="size-3" />
             Sign out
-          </Button>
+          </SubmitButton>
         </form>
       </div>
     </aside>

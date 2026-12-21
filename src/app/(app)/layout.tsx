@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { NavProgress } from "@/components/nav-progress";
+import { RoutePending } from "@/components/route-pending";
 import { getAppMode } from "@/data/context";
 import { maybeSyncOnRequest } from "@/data/sync";
 import { isHostedProcess } from "@/data/context";
@@ -43,7 +43,6 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <NavProgress />
       <div className="hidden md:block">
         <div className="sticky top-0 h-screen">
           <AppSidebar
@@ -66,7 +65,9 @@ export default async function AppLayout({
         canSwitchMode={canSwitchMode}
         syncStatus={syncStatus}
       />
-      <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
+      <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5">
+        <RoutePending>{children}</RoutePending>
+      </main>
     </div>
   );
 }

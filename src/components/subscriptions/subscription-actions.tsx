@@ -14,6 +14,7 @@ import {
   renewSubscriptionAction,
 } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,8 +67,8 @@ export function SubscriptionActions({
             disabled={pending}
             className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
-            <FaIcon icon={faRotate} />
-            Renew
+            {pending ? <Spinner /> : <FaIcon icon={faRotate} />}
+            {pending ? "Renewing…" : "Renew"}
           </Button>
         </form>
         <form
@@ -86,8 +87,12 @@ export function SubscriptionActions({
             className="border"
             disabled={pending}
           >
-            <FaIcon icon={frozen ? faPlay : faSnowflake} />
-            {frozen ? "Unfreeze" : "Freeze"}
+            {pending ? (
+              <Spinner />
+            ) : (
+              <FaIcon icon={frozen ? faPlay : faSnowflake} />
+            )}
+            {pending ? "Updating…" : frozen ? "Unfreeze" : "Freeze"}
           </Button>
         </form>
       </div>
@@ -160,7 +165,7 @@ export function SubscriptionActions({
             disabled={pending}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
-            <FaIcon icon={faCheck} />
+            {pending ? <Spinner /> : <FaIcon icon={faCheck} />}
             {pending ? "Saving…" : "Assign & record payment"}
           </Button>
         </form>

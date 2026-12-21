@@ -5,6 +5,7 @@ import { faCashRegister } from "@fortawesome/free-solid-svg-icons";
 import { completeSaleAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 
 type Product = {
@@ -103,7 +104,7 @@ export function PosClient({
             key={p.id}
             type="button"
             onClick={() => add(p)}
-            className="flex w-full items-center justify-between border border-[var(--sc-border)] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#f7f7f7]"
+            className="sc-pressable flex w-full items-center justify-between border border-[var(--sc-border)] bg-white px-4 py-3.5 text-left hover:bg-[#f7f7f7]"
           >
             <div>
               <p className="font-medium">{p.name}</p>
@@ -149,9 +150,9 @@ export function PosClient({
           <span>Total</span>
           <span>{formatMoney(total, money)}</span>
         </div>
-        {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+        {error ? <p className="sc-fade-in mt-2 text-sm text-red-600">{error}</p> : null}
         {success ? (
-          <p className="mt-2 text-sm text-emerald-700">{success}</p>
+          <p className="sc-fade-in mt-2 text-sm text-emerald-700">{success}</p>
         ) : null}
         <Button
           type="button"
@@ -159,7 +160,7 @@ export function PosClient({
           onClick={checkout}
           className="mt-3 h-10 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
-          <FaIcon icon={faCashRegister} />
+          {pending ? <Spinner /> : <FaIcon icon={faCashRegister} />}
           {pending ? "Recording…" : "Complete sale"}
         </Button>
       </div>

@@ -3,7 +3,7 @@ import { faArrowRight, faMagnifyingGlass } from "@fortawesome/free-solid-svg-ico
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { FaIcon } from "@/components/fa-icon";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -63,10 +63,14 @@ export default async function MembersPage({
           placeholder="Search name, phone, email…"
           className="h-10 max-w-sm bg-white"
         />
-        <Button type="submit" variant="secondary" className="h-10 border bg-white">
+        <SubmitButton
+          variant="secondary"
+          pendingLabel="Searching…"
+          className="h-10 border bg-white"
+        >
           <FaIcon icon={faMagnifyingGlass} />
           Search
-        </Button>
+        </SubmitButton>
       </form>
 
       {members.length === 0 ? (
@@ -101,8 +105,8 @@ export default async function MembersPage({
                       key={m.id}
                       className={
                         active
-                          ? "bg-[#fff8d6] hover:bg-[#fff8d6]"
-                          : "hover:bg-[#f7f7f7]"
+                          ? "bg-[#fff8d6] transition-colors hover:bg-[#fff8d6]"
+                          : "transition-colors hover:bg-[#f7f7f7]"
                       }
                     >
                       <TableCell>
@@ -171,7 +175,7 @@ export default async function MembersPage({
               </div>
               <Link
                 href={`/members/${selected.id}`}
-                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
+                className="sc-pressable mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
               >
                 <FaIcon icon={faArrowRight} />
                 Full detail

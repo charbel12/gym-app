@@ -29,7 +29,7 @@ export default async function DashboardPage() {
         action={
           <Link
             href="/members"
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--sc-yellow)] px-4 text-sm font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
+            className="sc-pressable inline-flex h-10 items-center justify-center rounded-lg bg-[var(--sc-yellow)] px-4 text-sm font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
             Open members
           </Link>
@@ -79,7 +79,7 @@ export default async function DashboardPage() {
       </section>
 
       <section className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
-        <div className="border border-[var(--sc-border)] bg-white p-4">
+        <div className="min-w-0 overflow-hidden border border-[var(--sc-border)] bg-white p-4">
           <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
             Expiring soon
           </h2>
@@ -113,7 +113,7 @@ export default async function DashboardPage() {
           )}
         </div>
 
-        <div className="border border-[var(--sc-border)] bg-white p-4">
+        <div className="min-w-0 border border-[var(--sc-border)] bg-white p-4">
           <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
             Income mix (7 days)
           </h2>

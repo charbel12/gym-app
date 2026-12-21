@@ -1,6 +1,6 @@
 import { syncNowAction } from "@/lib/actions";
 import type { SyncStatusView } from "@/data/sync";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 
 const LABELS: Record<SyncStatusView["state"], string> = {
   local: "Local",
@@ -56,13 +56,13 @@ export function SyncStatus({
         </p>
       ) : null}
       <form action={syncNowAction}>
-        <Button
-          type="submit"
+        <SubmitButton
           variant="ghost"
+          pendingLabel="Syncing…"
           className="h-7 w-full justify-start px-0 text-[11px] text-[#b3b3b3] hover:bg-transparent hover:text-white"
         >
           Sync now
-        </Button>
+        </SubmitButton>
       </form>
     </div>
   );

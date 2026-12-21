@@ -8,6 +8,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { adjustStockAction, createProductAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -119,7 +120,7 @@ export function InventoryForms({
               disabled={pending}
               className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
-              <FaIcon icon={faPlus} />
+              {pending ? <Spinner /> : <FaIcon icon={faPlus} />}
               {pending ? "Saving…" : "Create"}
             </Button>
           </form>
@@ -168,7 +169,7 @@ export function InventoryForms({
               disabled={pending}
               className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
             >
-              <FaIcon icon={faCheck} />
+              {pending ? <Spinner /> : <FaIcon icon={faCheck} />}
               {pending ? "Saving…" : "Apply"}
             </Button>
           </form>
