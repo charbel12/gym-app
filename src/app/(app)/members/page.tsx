@@ -100,19 +100,21 @@ export default async function MembersPage({
                       (s.status === "active" || s.status === "frozen"),
                   );
                   const active = m.id === selectedId;
+                  const href = `/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}`;
                   return (
                     <TableRow
                       key={m.id}
                       className={
                         active
-                          ? "bg-[#fff8d6] transition-colors hover:bg-[#fff8d6]"
-                          : "transition-colors hover:bg-[#f7f7f7]"
+                          ? "relative cursor-pointer bg-[#fff8d6] transition-colors hover:bg-[#fff8d6]"
+                          : "relative cursor-pointer transition-colors hover:bg-[#f7f7f7]"
                       }
                     >
                       <TableCell>
                         <Link
-                          href={`/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}`}
-                          className="font-medium hover:underline"
+                          href={href}
+                          aria-current={active ? "true" : undefined}
+                          className="font-medium after:absolute after:inset-0 hover:underline focus-visible:underline"
                         >
                           {m.fullName}
                         </Link>
