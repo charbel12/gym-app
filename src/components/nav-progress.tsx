@@ -6,11 +6,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 function NavProgressInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [active, setActive] = useState(false);
-
-  useEffect(() => {
-    setActive(false);
-  }, [pathname, searchParams]);
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const active = pendingFrom === routeKey;
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -30,17 +28,33 @@ function NavProgressInner() {
       ) {
         return;
       }
-      setActive(true);
+      setPendingFrom(routeKey);
+      window.setTimeout(() => {
+        setPendingFrom((current) => (current === routeKey ? null : current));
+      }, 8000);
     };
+
+    const onSubmit = () => {
+      setPendingFrom(routeKey);
+      window.setTimeout(() => {
+        setPendingFrom((current) => (current === routeKey ? null : current));
+      }, 8000);
+    };
+
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
-  }, []);
+    document.addEventListener("submit", onSubmit, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("submit", onSubmit, true);
+    };
+  }, [routeKey]);
 
   if (!active) return null;
 
   return (
     <div
-      aria-hidden
+      role="progressbar"
+      aria-label="Loading"
       className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden"
     >
       <div className="sc-nav-bar h-full w-1/3 bg-[var(--sc-yellow)]" />

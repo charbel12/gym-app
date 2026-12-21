@@ -55,7 +55,7 @@ export default async function PlansPage() {
           </TableHeader>
           <TableBody>
             {plans.map((p) => (
-              <TableRow key={p.id} className="hover:bg-[#f7f7f7]">
+              <TableRow key={p.id} className="transition-colors hover:bg-[#f7f7f7]">
                 <TableCell>
                   <div className="font-medium">{p.name}</div>
                   <div className="text-xs text-[var(--sc-subtle)]">

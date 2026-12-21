@@ -15,6 +15,7 @@ import {
 } from "@/lib/actions";
 import { usdCentsToDisplay } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -174,7 +175,7 @@ export function PlanForms({
                 disabled={pending}
                 className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
               >
-                <FaIcon icon={faFloppyDisk} />
+                {pending ? <Spinner /> : <FaIcon icon={faFloppyDisk} />}
                 {pending ? "Saving…" : "Save changes"}
               </Button>
             </form>
@@ -196,8 +197,16 @@ export function PlanForms({
             className="border"
             disabled={pending}
           >
-            <FaIcon icon={plan.active ? faBan : faCheck} />
-            {plan.active ? "Deactivate" : "Activate"}
+            {pending ? (
+              <Spinner />
+            ) : (
+              <FaIcon icon={plan.active ? faBan : faCheck} />
+            )}
+            {pending
+              ? "Updating…"
+              : plan.active
+                ? "Deactivate"
+                : "Activate"}
           </Button>
         </form>
       </div>
@@ -239,7 +248,7 @@ export function PlanForms({
             disabled={pending}
             className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
           >
-            <FaIcon icon={faPlus} />
+            {pending ? <Spinner /> : <FaIcon icon={faPlus} />}
             {pending ? "Saving…" : "Create plan"}
           </Button>
         </form>

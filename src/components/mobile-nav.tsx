@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,11 +10,14 @@ import {
   faCreditCard,
   faGaugeHigh,
   faGear,
+  faRightFromBracket,
   faUsers,
   faWallet,
 } from "@fortawesome/free-solid-svg-icons";
+import { logoutAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
 import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import {
   Sheet,
   SheetContent,
@@ -56,13 +60,22 @@ export function MobileNav({
   syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const [openedAt, setOpenedAt] = useState(pathname);
+  const sheetOpen = open && openedAt === pathname;
 
   return (
     <div className="flex items-center justify-between border-b border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-2.5 text-white md:hidden">
       <span className="font-[family-name:var(--font-display)] text-base font-bold text-[var(--sc-yellow)]">
         {gymName}
       </span>
-      <Sheet>
+      <Sheet
+        open={sheetOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setOpenedAt(pathname);
+        }}
+      >
         <SheetTrigger
           render={
             <Button
@@ -74,13 +87,13 @@ export function MobileNav({
         >
           <FaIcon icon={faBars} className="size-4" />
         </SheetTrigger>
-        <SheetContent side="left" className="bg-[var(--sc-black)] text-white">
-          <SheetHeader>
+        <SheetContent side="left" className="bg-[var(--sc-black)] px-3 text-white">
+          <SheetHeader className="px-1">
             <SheetTitle className="text-left text-[var(--sc-yellow)]">
               {gymName}
             </SheetTitle>
           </SheetHeader>
-          <nav className="mt-4 flex flex-col gap-0.5">
+          <nav className="mt-4 flex flex-col gap-0.5 px-1">
             {links.map((link) => {
               const active =
                 link.href === "/"
@@ -90,8 +103,9 @@ export function MobileNav({
                 <Link
                   key={link.href}
                   href={link.href}
+                  onClick={() => setOpen(false)}
                   className={cn(
-                    "flex items-center gap-2 rounded px-2.5 py-2 text-sm font-medium text-[#b3b3b3]",
+                    "sc-pressable flex items-center gap-2 rounded px-2.5 py-2 text-sm font-medium text-[#b3b3b3] hover:bg-[#141414] hover:text-white",
                     active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
                   )}
                 >
@@ -101,7 +115,7 @@ export function MobileNav({
               );
             })}
           </nav>
-          <div className="mt-6 space-y-4 border-t border-[#222] pt-3">
+          <div className="mt-6 space-y-4 border-t border-[#222] px-1 pt-3">
             <ModeSwitch mode={mode} locked={!canSwitchMode} />
             <SyncStatus status={syncStatus} compact />
             <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
@@ -115,6 +129,16 @@ export function MobileNav({
                 ))}
               </ul>
             </div>
+            <form action={logoutAction}>
+              <SubmitButton
+                variant="ghost"
+                pendingLabel="Signing out…"
+                className="h-8 w-full justify-start gap-1.5 px-0 text-xs text-[#b3b3b3] hover:bg-transparent hover:text-white"
+              >
+                <FaIcon icon={faRightFromBracket} className="size-3" />
+                Sign out
+              </SubmitButton>
+            </form>
           </div>
         </SheetContent>
       </Sheet>

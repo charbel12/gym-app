@@ -1,7 +1,7 @@
 import { faFilter } from "@fortawesome/free-solid-svg-icons";
 import { PageHeader } from "@/components/page-header";
 import { FaIcon } from "@/components/fa-icon";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -64,10 +64,13 @@ export default async function RevenuePage({
             className="h-10 w-auto bg-white"
           />
         </div>
-        <Button type="submit" className="h-10 bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]">
+        <SubmitButton
+          pendingLabel="Loading…"
+          className="h-10 bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
+        >
           <FaIcon icon={faFilter} />
           Apply
-        </Button>
+        </SubmitButton>
       </form>
 
       <section className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -105,7 +108,7 @@ export default async function RevenuePage({
             </TableHeader>
             <TableBody>
               {revenue.entries.map((e) => (
-                <TableRow key={e.id} className="hover:bg-[#f7f7f7]">
+                <TableRow key={e.id} className="transition-colors hover:bg-[#f7f7f7]">
                   <TableCell>{e.date.slice(0, 10)}</TableCell>
                   <TableCell>
                     <span

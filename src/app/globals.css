@@ -131,3 +131,143 @@
 .sc-nav-bar {
   animation: sc-nav 0.9s ease-in-out infinite;
 }
+
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sc-spinner {
+  animation: sc-spin 0.7s linear infinite;
+}
+
+@keyframes sc-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+.sc-skel {
+  border-radius: 0.25rem;
+  background: linear-gradient(
+    90deg,
+    var(--sc-muted) 0%,
+    #ececec 40%,
+    var(--sc-muted) 80%
+  );
+  background-size: 200% 100%;
+  animation: sc-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes sc-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sc-page-enter {
+  animation: sc-page-enter 0.22s ease-out both;
+}
+
+@keyframes sc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sc-fade-in {
+  animation: sc-fade-in 0.16s ease-out both;
+}
+
+.sc-pending-overlay {
+  animation: sc-fade-in 0.15s ease-out 90ms both;
+}
+
+.sc-pressable {
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.12s ease,
+    opacity 0.15s ease;
+}
+
+.sc-pressable:active {
+  transform: translateY(1px);
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(.sc-route),
+::view-transition-new(.sc-route) {
+  animation-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .sc-bar,
+  .sc-nav-bar,
+  .sc-spinner,
+  .sc-skel,
+  .sc-page-enter,
+  .sc-fade-in,
+  .sc-pending-overlay {
+    animation: none !important;
+  }
+
+  .sc-pending-overlay {
+    opacity: 1;
+  }
+
+  .sc-bar {
+    transform: none;
+  }
+
+  .sc-nav-bar {
+    width: 100%;
+    transform: none;
+  }
+
+  .sc-pressable:active {
+    transform: none;
+  }
+
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="sheet-overlay"],
+  [data-slot="sheet-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

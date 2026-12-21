@@ -56,7 +56,7 @@ export default async function InventoryPage() {
               {products.map((p) => {
                 const low = p.quantityOnHand <= p.lowStockThreshold;
                 return (
-                  <TableRow key={p.id} className="hover:bg-[#f7f7f7]">
+                  <TableRow key={p.id} className="transition-colors hover:bg-[#f7f7f7]">
                     <TableCell className="font-medium">
                       {p.name}
                       {!p.active ? (

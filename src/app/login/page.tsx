@@ -8,7 +8,7 @@ import { getHostedKind, hasTursoSecrets } from "@/db/hosted";
 import { isHostedProcess } from "@/data/context";
 import { ensureSeeded } from "@/lib/queries";
 import { FaIcon } from "@/components/fa-icon";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -29,7 +29,7 @@ export default async function LoginPage({
     <div className="flex min-h-screen items-center justify-center bg-white px-4">
       <form
         action={loginAction}
-        className="w-full max-w-sm space-y-5 border border-[var(--sc-border)] bg-white p-6"
+        className="sc-page-enter w-full max-w-sm space-y-5 border border-[var(--sc-border)] bg-white p-6"
       >
         <div>
           <p className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--sc-black)]">
@@ -92,15 +92,15 @@ export default async function LoginPage({
           </p>
         ) : null}
         {params.error ? (
-          <p className="text-sm text-red-600">{params.error}</p>
+          <p className="sc-fade-in text-sm text-red-600">{params.error}</p>
         ) : null}
-        <Button
-          type="submit"
+        <SubmitButton
+          pendingLabel="Signing in…"
           className="h-9 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
         >
           <FaIcon icon={faRightToBracket} />
           Enter console
-        </Button>
+        </SubmitButton>
       </form>
     </div>
   );

@@ -44,7 +44,7 @@ export default async function MemberDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/members"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
+              className="sc-pressable inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
             >
               <FaIcon icon={faArrowLeft} />
               Back
