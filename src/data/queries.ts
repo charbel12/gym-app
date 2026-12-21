@@ -16,6 +16,7 @@ import {
 import { currentGymId, readSettingsRow } from "./context";
 import { qAll, qGet, qRun } from "./exec";
 import { hashUserPassword } from "@/lib/auth";
+import { newRowId } from "./ids";
 
 function addDaysIso(base: string, days: number) {
   const d = new Date(`${base}T00:00:00Z`);
@@ -440,6 +441,22 @@ export async function getSyncStateRow() {
   );
 }
 
+export async function listUsers() {
+  const db = await getOperationalDb();
+  return qAll(
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.gymId, currentGymId()))
+      .orderBy(asc(users.email)),
+  );
+}
+
 async function ensureDefaultOwner() {
   const db = await getOperationalDb();
   const existing = await qGet(db.select().from(users).limit(1));
@@ -447,6 +464,7 @@ async function ensureDefaultOwner() {
   const ts = new Date().toISOString();
   await qRun(
     db.insert(users).values({
+      id: newRowId(),
       gymId: currentGymId(),
       email: "owner@springclub.local",
       passwordHash: hashUserPassword("owner@springclub.local", "forge-admin"),

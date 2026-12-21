@@ -14,7 +14,10 @@ import { getAppMode } from "@/data/context";
 import {
   adjustStock,
   assignSubscription,
+  changeCloudPassword,
+  changeLocalPassword,
   completeSale,
+  createDeskUser,
   createMember,
   createPlan,
   createProduct,
@@ -22,6 +25,7 @@ import {
   recordPayment,
   renewSubscription,
   setAppMode,
+  setDeskUserPassword,
   setDisplayCurrency,
   setUsdToLbpRate,
   togglePlan,
@@ -30,6 +34,7 @@ import {
 } from "@/data/mutations";
 import { runDeskSync } from "@/data/sync";
 import { isHostedProcess } from "@/db";
+import { requireActor, requireOwner } from "@/lib/permissions";
 
 function revalidateAll() {
   revalidatePath("/", "layout");
@@ -71,7 +76,7 @@ export async function loginAction(formData: FormData) {
   }
 
   const password = String(formData.get("password") || "");
-  if (!verifyPassword(password)) {
+  if (!(await verifyPassword(password))) {
     redirect("/login?error=" + encodeURIComponent("Incorrect password"));
   }
   await createLocalSession();
@@ -87,6 +92,10 @@ export async function setModeAction(formData: FormData) {
   if (isHostedProcess()) {
     redirect("/settings");
   }
+  const owner = await requireOwner();
+  if ("error" in owner) {
+    redirect("/settings?error=" + encodeURIComponent(owner.error));
+  }
   const mode = String(formData.get("mode") || "local") === "cloud" ? "cloud" : "local";
   await setAppMode(mode);
   await clearSession();
@@ -95,6 +104,8 @@ export async function setModeAction(formData: FormData) {
 }
 
 export async function syncNowAction() {
+  const actor = await requireActor();
+  if ("error" in actor) return;
   const session = await getCloudSession();
   const token = session
     ? (await import("@/lib/auth")).signCloudSession({
@@ -109,11 +120,15 @@ export async function syncNowAction() {
 }
 
 export async function setDisplayCurrencyAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return;
   await setDisplayCurrency(String(formData.get("currency") || "USD"));
   await afterMutation();
 }
 
 export async function setUsdToLbpRateAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await setUsdToLbpRate(
     Math.max(1, Math.round(Number(formData.get("usdToLbpRate") || 0))),
   );
@@ -123,6 +138,8 @@ export async function setUsdToLbpRateAction(formData: FormData) {
 }
 
 export async function createMemberAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const planIdRaw = String(formData.get("planId") || "").trim();
   const result = await createMember({
     fullName: String(formData.get("fullName") || ""),
@@ -138,6 +155,8 @@ export async function createMemberAction(formData: FormData) {
 }
 
 export async function updateMemberAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await updateMember({
     id: Number(formData.get("id")),
     fullName: String(formData.get("fullName") || ""),
@@ -152,6 +171,8 @@ export async function updateMemberAction(formData: FormData) {
 }
 
 export async function createPlanAction(formData: FormData) {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
   const result = await createPlan({
     name: String(formData.get("name") || ""),
     durationDays: Number(formData.get("durationDays")),
@@ -165,6 +186,8 @@ export async function createPlanAction(formData: FormData) {
 }
 
 export async function updatePlanAction(formData: FormData) {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
   const result = await updatePlan({
     id: Number(formData.get("id")),
     name: String(formData.get("name") || ""),
@@ -179,6 +202,8 @@ export async function updatePlanAction(formData: FormData) {
 }
 
 export async function togglePlanAction(formData: FormData) {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
   await togglePlan(
     Number(formData.get("id")),
     String(formData.get("active")) === "true",
@@ -187,6 +212,8 @@ export async function togglePlanAction(formData: FormData) {
 }
 
 export async function assignSubscriptionAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await assignSubscription({
     memberId: Number(formData.get("memberId")),
     planId: Number(formData.get("planId")),
@@ -198,6 +225,8 @@ export async function assignSubscriptionAction(formData: FormData) {
 }
 
 export async function renewSubscriptionAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await renewSubscription({
     subscriptionId: Number(formData.get("subscriptionId")),
     method: String(formData.get("method") || "cash"),
@@ -208,6 +237,8 @@ export async function renewSubscriptionAction(formData: FormData) {
 }
 
 export async function freezeSubscriptionAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await freezeSubscription({
     subscriptionId: Number(formData.get("subscriptionId")),
     freeze: String(formData.get("freeze")) === "true",
@@ -218,6 +249,8 @@ export async function freezeSubscriptionAction(formData: FormData) {
 }
 
 export async function createProductAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await createProduct({
     name: String(formData.get("name") || ""),
     sku: String(formData.get("sku") || ""),
@@ -231,6 +264,8 @@ export async function createProductAction(formData: FormData) {
 }
 
 export async function adjustStockAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await adjustStock({
     productId: Number(formData.get("productId")),
     delta: Number(formData.get("delta")),
@@ -242,6 +277,8 @@ export async function adjustStockAction(formData: FormData) {
 }
 
 export async function completeSaleAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const raw = String(formData.get("items") || "[]");
   let items: { productId: number; quantity: number }[] = [];
   try {
@@ -259,6 +296,8 @@ export async function completeSaleAction(formData: FormData) {
 }
 
 export async function recordPaymentAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
   const result = await recordPayment({
     memberId: Number(formData.get("memberId")),
     amount: String(formData.get("amount") || "0"),
@@ -266,6 +305,60 @@ export async function recordPaymentAction(formData: FormData) {
     note: String(formData.get("note") || "") || undefined,
   });
   if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function createDeskUserAction(formData: FormData) {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
+  const mode = await getAppMode();
+  if (mode !== "cloud") {
+    return { error: "Desk users are only used in cloud mode" };
+  }
+  const result = await createDeskUser({
+    email: String(formData.get("email") || ""),
+    password: String(formData.get("password") || ""),
+  });
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function resetDeskPasswordAction(formData: FormData) {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
+  const result = await setDeskUserPassword({
+    userId: Number(formData.get("userId")),
+    password: String(formData.get("password") || ""),
+  });
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function changePasswordAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const currentPassword = String(formData.get("currentPassword") || "");
+  const nextPassword = String(formData.get("nextPassword") || "");
+  const mode = await getAppMode();
+  if (mode === "cloud") {
+    const session = actor.session;
+    if (!session) return { error: "Sign in required" };
+    const result = await changeCloudPassword({
+      userId: session.userId,
+      gymId: session.gymId,
+      currentPassword,
+      nextPassword,
+    });
+    if ("error" in result && result.error) return result;
+    await afterMutation();
+    return result;
+  }
+  const result = await changeLocalPassword({ currentPassword, nextPassword });
+  if ("error" in result && result.error) return result;
+  await createLocalSession();
   await afterMutation();
   return result;
 }

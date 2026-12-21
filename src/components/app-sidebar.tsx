@@ -38,7 +38,7 @@ export function AppSidebar({
   currency,
   usdToLbpRate,
   mode,
-  hosted,
+  canSwitchMode,
   syncStatus,
 }: {
   gymName: string;
@@ -46,13 +46,13 @@ export function AppSidebar({
   currency: string;
   usdToLbpRate: number;
   mode: AppMode;
-  hosted: boolean;
+  canSwitchMode: boolean;
   syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
 
   return (
-    <aside className="flex h-full w-[200px] shrink-0 flex-col gap-5 border-r border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-4 text-white">
+    <aside className="flex h-full w-[200px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-4 text-white">
       <div className="px-2">
         <div className="font-[family-name:var(--font-display)] text-lg font-bold leading-tight tracking-tight text-[var(--sc-yellow)]">
           {gymName}
@@ -82,7 +82,7 @@ export function AppSidebar({
         })}
       </nav>
       <div className="space-y-3 border-t border-[#222] px-2 pt-3">
-        <ModeSwitch mode={mode} locked={hosted} />
+        <ModeSwitch mode={mode} locked={!canSwitchMode} />
         <SyncStatus status={syncStatus} compact />
         <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
         <div>

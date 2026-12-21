@@ -67,10 +67,40 @@ function rowUpdatedAt(row: Record<string, unknown>) {
   return String(row.updatedAt || row.updated_at || row.createdAt || row.created_at || "");
 }
 
+function payloadGymId(
+  entity: string,
+  payload: Record<string, unknown>,
+  entityId: number,
+) {
+  if (entity === "gyms") {
+    return Number(payload.id ?? entityId);
+  }
+  return Number(payload.gymId ?? payload.gym_id ?? 0);
+}
+
+function bindChangeToGym(change: SyncChange, gymId: number): SyncChange {
+  const payload = { ...change.payload };
+  const incoming = payloadGymId(change.entity, payload, change.entityId);
+  if (incoming && incoming !== gymId) {
+    throw new Error(`Sync change is outside gym ${gymId}`);
+  }
+  if (change.entity === "gyms") {
+    if (change.entityId !== gymId) {
+      throw new Error(`Sync change is outside gym ${gymId}`);
+    }
+    payload.id = gymId;
+  } else {
+    payload.gymId = gymId;
+    delete payload.gym_id;
+  }
+  return { ...change, payload };
+}
+
 async function upsertRow(
   db: Awaited<ReturnType<typeof getHostedDb>>,
   entity: string,
   payload: Record<string, unknown>,
+  gymId: number,
 ) {
   const table = tableFor(entity);
   if (!table) return;
@@ -81,36 +111,64 @@ async function upsertRow(
   );
   const incomingAt = rowUpdatedAt(payload);
   if (existing) {
+    const existingGym = payloadGymId(
+      entity,
+      existing as Record<string, unknown>,
+      id,
+    );
+    if (existingGym && existingGym !== gymId) {
+      throw new Error(`Sync change is outside gym ${gymId}`);
+    }
     const currentAt = rowUpdatedAt(existing as Record<string, unknown>);
     if (currentAt && incomingAt && currentAt > incomingAt) {
       return;
     }
     const rest = { ...payload };
     delete rest.id;
+    delete rest.gym_id;
     await qRun(db.update(table).set(rest as never).where(eq(table.id, id)));
     return;
   }
-  await qRun(db.insert(table).values(payload as never));
+  const insertPayload = { ...payload };
+  delete insertPayload.gym_id;
+  await qRun(db.insert(table).values(insertPayload as never));
 }
 
 export async function applyChanges(
   db: Awaited<ReturnType<typeof getHostedDb>>,
   changes: SyncChange[],
+  gymId = currentGymId(),
 ) {
-  for (const change of changes) {
+  for (const raw of changes) {
+    const change = bindChangeToGym(raw, gymId);
     if (change.op === "delete") {
       const table = tableFor(change.entity);
       if (!table) continue;
+      const existing = await qGet(
+        db.select().from(table).where(eq(table.id, change.entityId)),
+      );
+      if (existing) {
+        const existingGym = payloadGymId(
+          change.entity,
+          existing as Record<string, unknown>,
+          change.entityId,
+        );
+        if (existingGym && existingGym !== gymId) {
+          throw new Error(`Sync change is outside gym ${gymId}`);
+        }
+      }
       await qRun(db.delete(table).where(eq(table.id, change.entityId)));
       continue;
     }
-    await upsertRow(db, change.entity, change.payload);
+    await upsertRow(db, change.entity, change.payload, gymId);
   }
 }
 
-export async function collectChangesSince(cursor: string | null) {
+export async function collectChangesSince(
+  cursor: string | null,
+  gymId = currentGymId(),
+) {
   const db = await getHostedDb();
-  const gymId = currentGymId();
   const changes: SyncChange[] = [];
 
   const gym = await qGet(db.select().from(gyms).where(eq(gyms.id, gymId)));
@@ -153,9 +211,12 @@ export async function collectChangesSince(cursor: string | null) {
   return { changes, cursor: nextCursor };
 }
 
-export async function pushChangesToHosted(changes: SyncChange[]) {
+export async function pushChangesToHosted(
+  changes: SyncChange[],
+  gymId = currentGymId(),
+) {
   const db = await getHostedDb();
-  await applyChanges(db, changes);
+  await applyChanges(db, changes, gymId);
 }
 
 function cloudUrl() {
@@ -274,14 +335,15 @@ export async function runDeskSync(sessionToken?: string | null) {
 
   try {
     let pulled: { changes: SyncChange[]; cursor: string | null };
+    const gymId = currentGymId();
     if (cloudUrl()) {
       pulled = await remoteSync(changes, cursor, sessionToken ?? null);
     } else {
-      await pushChangesToHosted(changes);
-      pulled = await collectChangesSince(cursor);
+      await pushChangesToHosted(changes, gymId);
+      pulled = await collectChangesSince(cursor, gymId);
     }
 
-    await applyChanges(getLocalDb(), pulled.changes);
+    await applyChanges(getLocalDb(), pulled.changes, gymId);
     await clearOutboxIds(outbox.map((r) => r.id));
     const remaining = await pendingOutboxCount();
     await writeSyncState({

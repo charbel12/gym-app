@@ -48,6 +48,7 @@ next-env.d.ts
 /data/
 *.sqlite
 *.sqlite-*
+cloud.env
 
 # bundled Node for Windows installer
 /desktop-runtime/

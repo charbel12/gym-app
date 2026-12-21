@@ -8,6 +8,7 @@ import { maybeSyncOnRequest } from "@/data/sync";
 import { isHostedProcess } from "@/data/context";
 import { getCloudSession, isAuthenticated } from "@/lib/auth";
 import { signCloudSession } from "@/lib/auth";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import { ensureSeeded, getSettings } from "@/lib/queries";
 
 export default async function AppLayout({
@@ -37,6 +38,8 @@ export default async function AppLayout({
     .map((c) => c.trim())
     .filter(Boolean);
   const hosted = isHostedProcess();
+  const actor = await getActor();
+  const canSwitchMode = Boolean(actor && isOwnerRole(actor.role)) && !hosted;
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -49,7 +52,7 @@ export default async function AppLayout({
             currency={settings.currency}
             usdToLbpRate={settings.usdToLbpRate}
             mode={mode}
-            hosted={hosted}
+            canSwitchMode={canSwitchMode}
             syncStatus={syncStatus}
           />
         </div>
@@ -60,7 +63,7 @@ export default async function AppLayout({
         currency={settings.currency}
         usdToLbpRate={settings.usdToLbpRate}
         mode={mode}
-        hosted={hosted}
+        canSwitchMode={canSwitchMode}
         syncStatus={syncStatus}
       />
       <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>

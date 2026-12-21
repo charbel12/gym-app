@@ -43,7 +43,7 @@ export function SyncStatus({
       )}
       {status.lastSyncAt ? (
         <p className="text-[10px] text-[#888]">Last sync {status.lastSyncAt}</p>
-      ) : status.mode === "cloud" ? (
+      ) : status.mode === "cloud" && status.state !== "synced" ? (
         <p className="text-[10px] text-[#888]">No successful sync yet.</p>
       ) : null}
       {status.lastError ? (

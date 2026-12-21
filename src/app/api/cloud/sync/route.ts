@@ -41,9 +41,9 @@ export async function POST(request: Request) {
   try {
     const hosted = await getHostedDb();
     if (body.changes?.length) {
-      await applyChanges(hosted, body.changes);
+      await applyChanges(hosted, body.changes, session.gymId);
     }
-    const pulled = await collectChangesSince(body.cursor ?? null);
+    const pulled = await collectChangesSince(body.cursor ?? null, session.gymId);
     return NextResponse.json({
       ok: true,
       hosted: isHostedProcess(),
@@ -52,7 +52,8 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Sync failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const status = message.includes("outside gym") ? 400 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }
 

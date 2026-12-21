@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getHostedDb, getOperationalDb, isHostedProcess } from "@/db";
-import { users } from "@/db/schema";
-import { getAppMode } from "@/data/context";
+import { settings, users } from "@/db/schema";
+import { getAppMode, readSettingsRow } from "@/data/context";
 import { qGet } from "@/data/exec";
 
 const LOCAL_COOKIE = "forge_admin_session";
@@ -21,7 +21,7 @@ export function getAdminPassword() {
   return process.env.FORGE_ADMIN_PASSWORD || "forge-admin";
 }
 
-function hashPassword(password: string) {
+export function hashPassword(password: string) {
   return createHash("sha256").update(`forge:${password}`).digest("hex");
 }
 
@@ -31,8 +31,14 @@ export function hashUserPassword(email: string, password: string) {
     .digest("hex");
 }
 
-export function verifyPassword(password: string) {
-  const expected = Buffer.from(hashPassword(getAdminPassword()));
+export async function getLocalPasswordHash() {
+  const row = await readSettingsRow();
+  if (row?.adminPasswordHash) return row.adminPasswordHash;
+  return hashPassword(getAdminPassword());
+}
+
+export async function verifyPassword(password: string) {
+  const expected = Buffer.from(await getLocalPasswordHash());
   const actual = Buffer.from(hashPassword(password));
   if (expected.length !== actual.length) return false;
   return timingSafeEqual(expected, actual);
@@ -50,7 +56,7 @@ function cookieSecure() {
   return process.env.NODE_ENV === "production";
 }
 
-function safeEqual(a: string, b: string) {
+export function safeEqual(a: string, b: string) {
   try {
     const left = Buffer.from(a);
     const right = Buffer.from(b);
@@ -102,6 +108,46 @@ async function findUserOn(
   );
 }
 
+async function cacheHostedUser(
+  hostedUser: typeof users.$inferSelect,
+) {
+  const local = await getOperationalDb();
+  const existing = await findUserOn(local, hostedUser.email);
+  const ts = new Date().toISOString();
+  if (existing) {
+    await local
+      .update(users)
+      .set({
+        passwordHash: hostedUser.passwordHash,
+        role: hostedUser.role,
+        gymId: hostedUser.gymId,
+        updatedAt: ts,
+      })
+      .where(eq(users.id, existing.id))
+      .run();
+    if (existing.id !== hostedUser.id) {
+      await local
+        .update(users)
+        .set({ id: hostedUser.id })
+        .where(eq(users.id, existing.id))
+        .run();
+    }
+    return;
+  }
+  await local
+    .insert(users)
+    .values({
+      id: hostedUser.id,
+      gymId: hostedUser.gymId,
+      email: hostedUser.email,
+      passwordHash: hostedUser.passwordHash,
+      role: hostedUser.role,
+      createdAt: hostedUser.createdAt,
+      updatedAt: ts,
+    })
+    .run();
+}
+
 export async function verifyCloudUser(email: string, password: string) {
   const normalized = email.trim().toLowerCase();
   const hash = hashUserPassword(normalized, password);
@@ -122,34 +168,7 @@ export async function verifyCloudUser(email: string, password: string) {
   try {
     const hostedUser = await tryDb(await getHostedDb());
     if (hostedUser) {
-      // Cache the user locally so the desk can sign in offline later.
-      const local = await getOperationalDb();
-      const existing = await findUserOn(local, normalized);
-      const ts = new Date().toISOString();
-      if (existing) {
-        await local
-          .update(users)
-          .set({
-            passwordHash: hostedUser.passwordHash,
-            role: hostedUser.role,
-            gymId: hostedUser.gymId,
-            updatedAt: ts,
-          })
-          .where(eq(users.id, existing.id))
-          .run();
-      } else {
-        await local
-          .insert(users)
-          .values({
-            gymId: hostedUser.gymId,
-            email: hostedUser.email,
-            passwordHash: hostedUser.passwordHash,
-            role: hostedUser.role,
-            createdAt: hostedUser.createdAt,
-            updatedAt: ts,
-          })
-          .run();
-      }
+      await cacheHostedUser(hostedUser);
       return hostedUser;
     }
   } catch {
@@ -161,7 +180,7 @@ export async function verifyCloudUser(email: string, password: string) {
 
 export async function createLocalSession() {
   const jar = await cookies();
-  jar.set(LOCAL_COOKIE, hashPassword(getAdminPassword()), {
+  jar.set(LOCAL_COOKIE, await getLocalPasswordHash(), {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
@@ -193,7 +212,7 @@ async function isLocalAuthenticated() {
   const jar = await cookies();
   const value = jar.get(LOCAL_COOKIE)?.value;
   if (!value) return false;
-  return safeEqual(value, hashPassword(getAdminPassword()));
+  return safeEqual(value, await getLocalPasswordHash());
 }
 
 export async function getCloudSession() {
@@ -212,9 +231,7 @@ export async function isAuthenticated() {
 export async function requireCloudUser() {
   const session = await getCloudSession();
   if (!session) return null;
-  const db = isHostedProcess()
-    ? await getOperationalDb()
-    : await getOperationalDb();
+  const db = await getOperationalDb();
   const user = await qGet(
     db
       .select()
@@ -222,4 +239,26 @@ export async function requireCloudUser() {
       .where(and(eq(users.id, session.userId), eq(users.gymId, session.gymId))),
   );
   return user ?? null;
+}
+
+export async function setLocalPasswordHash(passwordHash: string) {
+  const db = await getOperationalDb();
+  const row = await readSettingsRow();
+  const ts = new Date().toISOString();
+  if (row?.id) {
+    await db
+      .update(settings)
+      .set({ adminPasswordHash: passwordHash, updatedAt: ts })
+      .where(eq(settings.id, row.id))
+      .run();
+    return;
+  }
+  await db
+    .insert(settings)
+    .values({
+      gymName: "Spring Club",
+      adminPasswordHash: passwordHash,
+      updatedAt: ts,
+    })
+    .run();
 }

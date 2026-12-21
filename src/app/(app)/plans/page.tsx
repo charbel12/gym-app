@@ -16,12 +16,15 @@ import {
   listPlans,
   listSubscriptions,
 } from "@/lib/queries";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 
 export default async function PlansPage() {
   await ensureSeeded();
   const plans = await listPlans();
   const settings = await getSettings();
   const subs = await listSubscriptions();
+  const actor = await getActor();
+  const canEditCatalog = Boolean(actor && isOwnerRole(actor.role));
 
   return (
     <div>
@@ -29,10 +32,12 @@ export default async function PlansPage() {
         title="Plans & subscriptions"
         description="Catalog membership products and see who is on each plan"
         action={
-          <PlanForms
-            currency={settings.currency}
-            usdToLbpRate={settings.usdToLbpRate}
-          />
+          canEditCatalog ? (
+            <PlanForms
+              currency={settings.currency}
+              usdToLbpRate={settings.usdToLbpRate}
+            />
+          ) : null
         }
       />
 
@@ -66,11 +71,13 @@ export default async function PlansPage() {
                   <StatusBadge status={p.active ? "active" : "cancelled"} />
                 </TableCell>
                 <TableCell>
-                  <PlanForms
-                    plan={p}
-                    currency={settings.currency}
-                    usdToLbpRate={settings.usdToLbpRate}
-                  />
+                  {canEditCatalog ? (
+                    <PlanForms
+                      plan={p}
+                      currency={settings.currency}
+                      usdToLbpRate={settings.usdToLbpRate}
+                    />
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}

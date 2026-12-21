@@ -108,11 +108,13 @@ Commit in small steps. Push the feature branch. Do not open a PR unless asked.
 Implemented on `cursor/local-cloud-modes-58d1`:
 
 1. Data layer in `src/data/` — pages and forms do not import `db`.
-2. **Local only / Cloud** setting (default local) in the sidebar and Settings.
-3. `gym_id` on business rows plus a default gym (`id = 1`). Local mode keeps working.
-4. `users` table and cloud email/password login. Local password auth is unchanged.
+2. **Local only / Cloud** setting (default local) in the sidebar and Settings. Desk cloud accounts cannot switch mode.
+3. `gym_id` on business rows plus a default gym (`id = 1`). Local mode keeps working. Sync apply binds payload `gym_id` to the session gym.
+4. `users` table and cloud email/password login. Local password auth stays `forge-admin` until Settings changes it. Owners add desk users; owner vs desk permissions are enforced.
 5. Hosted DB is **Turso/libSQL** (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`). Missing secrets fall back to `data/hosted.sqlite`.
 6. Cloud desk: local SQLite cache, `sync_outbox`, pull cursor, last-write-wins, visible sync status, offline queue.
-7. README documents local vs cloud, env vars, and the Windows build.
+7. New rows use client-generated 48-bit integer ids so desk and hosted inserts do not collide on autoincrement. Seed rows keep small ids.
+8. `/api/cloud/status` requires a cloud session. Packaged Electron reads `cloud.env` for desk cloud URL and session secret.
+9. README documents local vs cloud, env vars, roles, and the Windows build.
 
-Out of scope items above are still later work.
+Out of scope items above are still later work, including CRDT / conflict merge UI.

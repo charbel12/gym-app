@@ -11,12 +11,21 @@ import {
   settings,
   stockMoves,
   subscriptions,
+  users,
 } from "@/db/schema";
-import { currentGymId } from "./context";
+import { currentGymId, readSettingsRow } from "./context";
 import { qGet, qOne, qRun } from "./exec";
 import { enqueueOutbox } from "./outbox";
+import { newRowId } from "./ids";
 import { getSettings } from "./queries";
 import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import {
+  hashPassword,
+  hashUserPassword,
+  safeEqual,
+  setLocalPasswordHash,
+  verifyPassword,
+} from "@/lib/auth";
 
 function nowIso() {
   return formatISO(new Date());
@@ -136,6 +145,7 @@ export async function createMember(input: {
     db
       .insert(members)
       .values({
+        id: newRowId(),
         gymId,
         fullName,
         email: input.email || null,
@@ -165,6 +175,7 @@ export async function createMember(input: {
       db
         .insert(subscriptions)
         .values({
+          id: newRowId(),
           gymId,
           memberId: member.id,
           planId: plan.id,
@@ -180,6 +191,7 @@ export async function createMember(input: {
     const payment = await qOne(db
         .insert(payments)
         .values({
+          id: newRowId(),
           gymId,
           memberId: member.id,
           subscriptionId: sub!.id,
@@ -250,6 +262,7 @@ export async function createPlan(input: {
     db
       .insert(plans)
       .values({
+        id: newRowId(),
         gymId: currentGymId(),
         name,
         description: input.description || null,
@@ -345,6 +358,7 @@ export async function assignSubscription(input: {
     db
       .insert(subscriptions)
       .values({
+        id: newRowId(),
         gymId,
         memberId: input.memberId,
         planId: input.planId,
@@ -360,6 +374,7 @@ export async function assignSubscription(input: {
   const payment = await qOne(db
       .insert(payments)
       .values({
+        id: newRowId(),
         gymId,
         memberId: input.memberId,
         subscriptionId: sub!.id,
@@ -440,6 +455,7 @@ export async function renewSubscription(input: {
     db
       .insert(payments)
       .values({
+        id: newRowId(),
         gymId,
         memberId: sub.memberId,
         subscriptionId: sub.id,
@@ -544,6 +560,7 @@ export async function createProduct(input: {
     db
       .insert(products)
       .values({
+        id: newRowId(),
         gymId,
         name,
         sku,
@@ -560,6 +577,7 @@ export async function createProduct(input: {
     const move = await qOne(db
         .insert(stockMoves)
         .values({
+          id: newRowId(),
           gymId,
           productId: product.id,
           delta: quantityOnHand,
@@ -607,6 +625,7 @@ export async function adjustStock(input: {
     db
       .insert(stockMoves)
       .values({
+        id: newRowId(),
         gymId,
         productId,
         delta,
@@ -660,6 +679,7 @@ export async function completeSale(input: {
     db
       .insert(sales)
       .values({
+        id: newRowId(),
         gymId,
         totalCents,
         method: input.method || "cash",
@@ -676,6 +696,7 @@ export async function completeSale(input: {
     const item = await qOne(db
         .insert(saleItems)
         .values({
+          id: newRowId(),
           gymId,
           saleId: sale.id,
           productId: line.productId,
@@ -703,6 +724,7 @@ export async function completeSale(input: {
       db
         .insert(stockMoves)
         .values({
+          id: newRowId(),
           gymId,
           productId: line.productId,
           delta: -line.quantity,
@@ -732,6 +754,7 @@ export async function recordPayment(input: {
   const payment = await qOne(db
       .insert(payments)
       .values({
+        id: newRowId(),
         gymId: currentGymId(),
         memberId,
         subscriptionId: null,
@@ -744,5 +767,134 @@ export async function recordPayment(input: {
       })
       .returning().get());
   await afterWrite("payments", payment);
+  return { ok: true as const };
+}
+
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+export async function createDeskUser(input: {
+  email: string;
+  password: string;
+}) {
+  const email = normalizeEmail(input.email);
+  const password = input.password;
+  if (!email || !email.includes("@")) return { error: "Enter a valid email" };
+  if (password.length < 6) return { error: "Password must be at least 6 characters" };
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const existing = await qGet(
+    db
+      .select()
+      .from(users)
+      .where(and(eq(users.gymId, gymId), eq(users.email, email))),
+  );
+  if (existing) return { error: "That email already has an account" };
+  const ts = nowIso();
+  const user = await qOne(
+    db
+      .insert(users)
+      .values({
+        id: newRowId(),
+        gymId,
+        email,
+        passwordHash: hashUserPassword(email, password),
+        role: "desk",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get(),
+  );
+  await afterWrite("users", user);
+  return { ok: true as const, userId: user.id };
+}
+
+export async function setDeskUserPassword(input: {
+  userId: number;
+  password: string;
+}) {
+  if (input.password.length < 6) {
+    return { error: "Password must be at least 6 characters" };
+  }
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const user = await qGet(
+    db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, input.userId), eq(users.gymId, gymId))),
+  );
+  if (!user) return { error: "User not found" };
+  if (user.role !== "desk") return { error: "Only desk passwords can be reset here" };
+  const ts = nowIso();
+  await qRun(
+    db
+      .update(users)
+      .set({
+        passwordHash: hashUserPassword(user.email, input.password),
+        updatedAt: ts,
+      })
+      .where(and(eq(users.id, user.id), eq(users.gymId, gymId))),
+  );
+  const updated = await qGet(
+    db.select().from(users).where(eq(users.id, user.id)),
+  );
+  await afterWrite("users", updated);
+  return { ok: true as const };
+}
+
+export async function changeCloudPassword(input: {
+  userId: number;
+  gymId: number;
+  currentPassword: string;
+  nextPassword: string;
+}) {
+  if (input.nextPassword.length < 6) {
+    return { error: "Password must be at least 6 characters" };
+  }
+  const db = await getOperationalDb();
+  const user = await qGet(
+    db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, input.userId), eq(users.gymId, input.gymId))),
+  );
+  if (!user) return { error: "User not found" };
+  const currentHash = hashUserPassword(user.email, input.currentPassword);
+  if (!safeEqual(user.passwordHash, currentHash)) {
+    return { error: "Current password is incorrect" };
+  }
+  const ts = nowIso();
+  await qRun(
+    db
+      .update(users)
+      .set({
+        passwordHash: hashUserPassword(user.email, input.nextPassword),
+        updatedAt: ts,
+      })
+      .where(and(eq(users.id, user.id), eq(users.gymId, user.gymId))),
+  );
+  const updated = await qGet(
+    db.select().from(users).where(eq(users.id, user.id)),
+  );
+  await afterWrite("users", updated);
+  return { ok: true as const };
+}
+
+export async function changeLocalPassword(input: {
+  currentPassword: string;
+  nextPassword: string;
+}) {
+  if (input.nextPassword.length < 6) {
+    return { error: "Password must be at least 6 characters" };
+  }
+  if (!(await verifyPassword(input.currentPassword))) {
+    return { error: "Current password is incorrect" };
+  }
+  await setLocalPasswordHash(hashPassword(input.nextPassword));
+  const row = await readSettingsRow();
+  await afterWrite("settings", row ?? undefined);
   return { ok: true as const };
 }

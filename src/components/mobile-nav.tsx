@@ -44,7 +44,7 @@ export function MobileNav({
   currency,
   usdToLbpRate,
   mode,
-  hosted,
+  canSwitchMode,
   syncStatus,
 }: {
   gymName: string;
@@ -52,7 +52,7 @@ export function MobileNav({
   currency: string;
   usdToLbpRate: number;
   mode: AppMode;
-  hosted: boolean;
+  canSwitchMode: boolean;
   syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
@@ -102,7 +102,7 @@ export function MobileNav({
             })}
           </nav>
           <div className="mt-6 space-y-4 border-t border-[#222] pt-3">
-            <ModeSwitch mode={mode} locked={hosted} />
+            <ModeSwitch mode={mode} locked={!canSwitchMode} />
             <SyncStatus status={syncStatus} compact />
             <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
             <div>
