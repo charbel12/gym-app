@@ -17,6 +17,10 @@ import {
   subscriptions,
   syncLog,
   syncRejections,
+  auditLog,
+  expenses,
+  refundItems,
+  refunds,
   charges,
   reminders,
   users,
@@ -40,6 +44,10 @@ export async function seedDatabase() {
   await db.delete(syncRejections).run();
   // An empty log is rebuilt from the new rows when the server next starts.
   await db.delete(syncLog).run();
+  await db.delete(auditLog).run();
+  await db.delete(expenses).run();
+  await db.delete(refundItems).run();
+  await db.delete(refunds).run();
   await db.delete(reminders).run();
   await db.delete(saleItems).run();
   await db.delete(sales).run();

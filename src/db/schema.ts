@@ -169,6 +169,8 @@ export const products = sqliteTable("products", {
   name: text("name").notNull(),
   sku: text("sku").notNull(),
   priceCents: integer("price_cents").notNull(),
+  /** What one unit costs the gym, when known. */
+  costCents: integer("cost_cents"),
   quantityOnHand: integer("quantity_on_hand").notNull().default(0),
   lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
@@ -225,6 +227,8 @@ export const saleItems = sqliteTable("sale_items", {
   quantity: integer("quantity").notNull(),
   unitPriceCents: integer("unit_price_cents").notNull(),
   lineTotalCents: integer("line_total_cents").notNull(),
+  /** The product's cost at the time of the sale. */
+  unitCostCents: integer("unit_cost_cents"),
   updatedAt: text("updated_at").notNull().default(""),
 });
 
@@ -245,6 +249,83 @@ export const reminders = sqliteTable("reminders", {
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull().default(""),
+});
+
+/** Money given back. A sale or payment is never edited or deleted. */
+export const refunds = sqliteTable("refunds", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  sourceType: text("source_type", { enum: ["sale", "payment"] }).notNull(),
+  sourceId: integer("source_id").notNull(),
+  /** Set for a payment refund, so it counts in the member's balance. */
+  memberId: integer("member_id").references(() => members.id),
+  amountCents: integer("amount_cents").notNull(),
+  method: text("method").notNull().default("cash"),
+  tenderedCurrency: text("tendered_currency", { enum: ["USD", "LBP"] }),
+  tenderedAmount: integer("tendered_amount"),
+  usdToLbpRate: integer("usd_to_lbp_rate"),
+  reason: text("reason").notNull(),
+  createdBy: text("created_by").notNull(),
+  refundedAt: text("refunded_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const refundItems = sqliteTable("refund_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  refundId: integer("refund_id")
+    .notNull()
+    .references(() => refunds.id),
+  saleItemId: integer("sale_item_id")
+    .notNull()
+    .references(() => saleItems.id),
+  quantity: integer("quantity").notNull(),
+  restocked: integer("restocked", { mode: "boolean" }).notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const expenses = sqliteTable("expenses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  method: text("method").notNull().default("cash"),
+  tenderedCurrency: text("tendered_currency", { enum: ["USD", "LBP"] }),
+  tenderedAmount: integer("tendered_amount"),
+  usdToLbpRate: integer("usd_to_lbp_rate"),
+  spentAt: text("spent_at").notNull(),
+  createdBy: text("created_by").notNull(),
+  /** A mistake is voided, never deleted. */
+  voidedAt: text("voided_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const auditLog = sqliteTable("audit_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  actorEmail: text("actor_email").notNull(),
+  actorRole: text("actor_role").notNull(),
+  action: text("action").notNull(),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id"),
+  summary: text("summary").notNull(),
+  createdAt: text("created_at").notNull(),
 });
 
 export const syncOutbox = sqliteTable("sync_outbox", {
@@ -292,7 +373,11 @@ export const BUSINESS_TABLES = [
   "stock_moves",
   "sales",
   "sale_items",
+  "refunds",
+  "refund_items",
+  "expenses",
   "reminders",
+  "audit_log",
   "users",
 ] as const;
 

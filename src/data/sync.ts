@@ -22,6 +22,10 @@ import {
   type BusinessTable,
   reminders,
   charges,
+  refunds,
+  refundItems,
+  expenses,
+  auditLog,
 } from "@/db/schema";
 import {
   cloudServerUrl,
@@ -84,7 +88,11 @@ export const TABLES = {
   stock_moves: stockMoves,
   sales,
   sale_items: saleItems,
+  refunds,
+  refund_items: refundItems,
+  expenses,
   reminders,
+  audit_log: auditLog,
 } as const;
 
 function tableFor(entity: string) {
@@ -140,6 +148,8 @@ async function upsertRow(
     db.select().from(table).where(eq(table.id, id)),
   );
   const incomingAt = rowUpdatedAt(payload);
+  // The activity log is only ever added to.
+  if (existing && entity === "audit_log") return "same";
   if (existing) {
     const existingGym = payloadGymId(
       entity,

@@ -23,7 +23,12 @@ import {
 import { getSetupKind } from "@/lib/setup";
 import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
+  addExpense,
   adjustStock,
+  refundPayment,
+  refundSale,
+  setProductCost,
+  voidExpense,
   assignSubscription,
   changeCloudPassword,
   changeLocalPassword,
@@ -52,7 +57,18 @@ import {
   runDeskSync,
 } from "@/data/sync";
 import { isHostedProcess } from "@/db";
-import { requireActor, requireOwner } from "@/lib/permissions";
+import {
+  requireActor,
+  requireOwner,
+  type Actor,
+} from "@/lib/permissions";
+import {
+  audit,
+  auditSignIn,
+  LOCAL_ACTOR,
+  type AuditActor,
+} from "@/data/audit";
+import { withTransaction } from "@/data/transaction";
 
 function revalidateAll() {
   revalidatePath("/", "layout");
@@ -65,6 +81,12 @@ function paymentFields(formData: FormData) {
     amountPaid: amount === null ? undefined : String(amount),
     paidCurrency: String(formData.get("paidCurrency") || "USD"),
   };
+}
+
+function who(actor: Actor): AuditActor {
+  return actor.session
+    ? { email: actor.session.email, role: actor.role }
+    : LOCAL_ACTOR;
 }
 
 async function afterMutation() {
@@ -96,6 +118,9 @@ export async function loginAction(formData: FormData) {
     if (!(await verifyPassword(password))) wrong();
     clearAttempts(email, from);
     await createLocalSession();
+    await withTransaction((db) =>
+      audit(db, LOCAL_ACTOR, "sign-in", "settings", null, "Signed in"),
+    );
     redirect("/");
   }
 
@@ -114,6 +139,9 @@ export async function loginAction(formData: FormData) {
   }
   clearAttempts(email, from);
   await createCloudSession(userId);
+  await withTransaction((db) =>
+    auditSignIn(db, userId),
+  );
   redirect("/");
 }
 
@@ -159,7 +187,7 @@ export async function setModeAction(formData: FormData) {
     redirect("/settings?error=" + encodeURIComponent(owner.error));
   }
   const mode = String(formData.get("mode") || "local") === "cloud" ? "cloud" : "local";
-  await setAppMode(mode);
+  await setAppMode(mode, who(owner));
   await clearSession();
   revalidateAll();
   redirect("/login");
@@ -184,7 +212,7 @@ export async function dismissSyncRejectionAction(formData: FormData) {
 export async function setDisplayCurrencyAction(formData: FormData) {
   const actor = await requireActor();
   if ("error" in actor) return;
-  await setDisplayCurrency(String(formData.get("currency") || "USD"));
+  await setDisplayCurrency(String(formData.get("currency") || "USD"), who(actor));
   await afterMutation();
 }
 
@@ -192,8 +220,7 @@ export async function setUsdToLbpRateAction(formData: FormData) {
   const actor = await requireActor();
   if ("error" in actor) return actor;
   const result = await setUsdToLbpRate(
-    Math.max(1, Math.round(Number(formData.get("usdToLbpRate") || 0))),
-  );
+    Math.max(1, Math.round(Number(formData.get("usdToLbpRate") || 0))), who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return { ok: true };
@@ -210,7 +237,7 @@ export async function createMemberAction(formData: FormData) {
     notes: String(formData.get("notes") || "") || undefined,
     planId: planIdRaw ? Number(planIdRaw) : 0,
     ...paymentFields(formData),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -226,7 +253,7 @@ export async function updateMemberAction(formData: FormData) {
     phone: String(formData.get("phone") || "") || undefined,
     notes: String(formData.get("notes") || "") || undefined,
     status: String(formData.get("status") || "active"),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -241,7 +268,7 @@ export async function createPlanAction(formData: FormData) {
     price: String(formData.get("price") || "0"),
     description: String(formData.get("description") || "") || undefined,
     classCredits: String(formData.get("classCredits") || "") || undefined,
-  });
+  }, who(owner));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -257,7 +284,7 @@ export async function updatePlanAction(formData: FormData) {
     price: String(formData.get("price") || "0"),
     description: String(formData.get("description") || "") || undefined,
     classCredits: String(formData.get("classCredits") || "") || undefined,
-  });
+  }, who(owner));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -268,8 +295,7 @@ export async function togglePlanAction(formData: FormData) {
   if ("error" in owner) return owner;
   const result = await togglePlan(
     Number(formData.get("id")),
-    String(formData.get("active")) === "true",
-  );
+    String(formData.get("active")) === "true", who(owner));
   if ("error" in result) return result;
   await afterMutation();
 }
@@ -281,7 +307,7 @@ export async function assignSubscriptionAction(formData: FormData) {
     memberId: Number(formData.get("memberId")),
     planId: Number(formData.get("planId")),
     ...paymentFields(formData),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -293,7 +319,7 @@ export async function renewSubscriptionAction(formData: FormData) {
   const result = await renewSubscription({
     subscriptionId: Number(formData.get("subscriptionId")),
     ...paymentFields(formData),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -305,7 +331,7 @@ export async function freezeSubscriptionAction(formData: FormData) {
   const result = await freezeSubscription({
     subscriptionId: Number(formData.get("subscriptionId")),
     freeze: String(formData.get("freeze")) === "true",
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -320,8 +346,9 @@ export async function createProductAction(formData: FormData) {
     price: String(formData.get("price") || "0"),
     quantity: Number(formData.get("quantity") || 0),
     // An empty field means the usual 5; a typed 0 stays 0.
+    cost: String(formData.get("cost") || "") || undefined,
     lowStockThreshold: Number(formData.get("lowStockThreshold") || "5"),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -334,7 +361,7 @@ export async function adjustStockAction(formData: FormData) {
     productId: Number(formData.get("productId")),
     delta: Number(formData.get("delta")),
     reason: String(formData.get("reason") || "Adjustment"),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -354,7 +381,7 @@ export async function completeSaleAction(formData: FormData) {
     items,
     method: String(formData.get("method") || "cash"),
     paidCurrency: String(formData.get("paidCurrency") || "USD"),
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -367,7 +394,7 @@ export async function recordPaymentAction(formData: FormData) {
     memberId: Number(formData.get("memberId")),
     ...paymentFields(formData),
     note: String(formData.get("note") || "") || undefined,
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -383,7 +410,7 @@ export async function createDeskUserAction(formData: FormData) {
   const result = await createDeskUser({
     email: String(formData.get("email") || ""),
     password: String(formData.get("password") || ""),
-  });
+  }, who(owner));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -395,7 +422,7 @@ export async function resetDeskPasswordAction(formData: FormData) {
   const result = await setDeskUserPassword({
     userId: Number(formData.get("userId")),
     password: String(formData.get("password") || ""),
-  });
+  }, who(owner));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -446,7 +473,7 @@ export async function reminderOpenedAction(subscriptionId: number) {
   const result = await recordReminder({
     subscriptionId: Number(subscriptionId),
     createdBy: actor.session?.email ?? "Local admin",
-  });
+  }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
@@ -458,7 +485,93 @@ export async function setReminderSettingsAction(formData: FormData) {
   const result = await setReminderSettings({
     template: String(formData.get("template") || ""),
     countryCode: String(formData.get("countryCode") || ""),
-  });
+  }, who(actor));
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function refundSaleAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const items = String(formData.get("itemIds") || "")
+    .split(",")
+    .map(Number)
+    .filter(Boolean)
+    .map((saleItemId) => ({
+      saleItemId,
+      quantity: Number(formData.get(`quantity-${saleItemId}`) || 0),
+      restock: formData.get(`restock-${saleItemId}`) === "on",
+    }));
+  const result = await refundSale(
+    {
+      saleId: Number(formData.get("saleId")),
+      items,
+      method: String(formData.get("method") || "cash"),
+      paidCurrency: String(formData.get("paidCurrency") || "USD"),
+      reason: String(formData.get("reason") || ""),
+    },
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function refundPaymentAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await refundPayment(
+    {
+      paymentId: Number(formData.get("paymentId")),
+      ...paymentFields(formData),
+      reason: String(formData.get("reason") || ""),
+      cancelCharge: formData.get("cancelCharge") === "on",
+      cancelSubscription: formData.get("cancelSubscription") === "on",
+    },
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function addExpenseAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await addExpense(
+    {
+      category: String(formData.get("category") || ""),
+      description: String(formData.get("description") || ""),
+      ...paymentFields(formData),
+      amountPaid: String(formData.get("amountPaid") || ""),
+    },
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function voidExpenseAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await voidExpense(Number(formData.get("id")), who(actor));
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function setProductCostAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await setProductCost(
+    {
+      productId: Number(formData.get("productId")),
+      cost: String(formData.get("cost") || ""),
+    },
+    who(actor),
+  );
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;

@@ -25,15 +25,18 @@ export function PaymentFields({
   id,
   dueCents,
   money,
+  kind = "payment",
 }: {
   id: string;
   dueCents: number;
   money: MoneySettings;
+  /** A refund gives money back, up to what is left of the payment. */
+  kind?: "payment" | "refund" | "expense";
 }) {
   const rate = money.usdToLbpRate;
   const start = normalizeCurrency(money.currency);
   const full = (to: DisplayCurrency) =>
-    tenderedInput(fullAmount(dueCents, to, rate), to);
+    dueCents ? tenderedInput(fullAmount(dueCents, to, rate), to) : "";
   const [currency, setCurrency] = useState<DisplayCurrency>(start);
   const [amount, setAmount] = useState(() => full(start));
 
@@ -47,7 +50,9 @@ export function PaymentFields({
     <>
       <div className="grid grid-cols-[1fr_6rem] gap-2">
         <div className="space-y-1">
-          <Label htmlFor={`${id}-amount`}>Amount paid</Label>
+          <Label htmlFor={`${id}-amount`}>
+            {kind === "refund" ? "Amount to give back" : "Amount paid"}
+          </Label>
           <Input
             id={`${id}-amount`}
             name="amountPaid"
@@ -75,10 +80,19 @@ export function PaymentFields({
           </NativeSelect>
         </div>
       </div>
-      <p id={`${id}-remaining`} className="text-sm tabular-nums">
+      <p
+        id={`${id}-remaining`}
+        className={kind === "expense" ? "sr-only" : "text-sm tabular-nums"}
+      >
         {remaining === null
           ? "Enter a number"
-          : remaining > 0
+          : kind === "expense"
+            ? ""
+            : kind === "refund"
+              ? remaining >= 0
+                ? `Left to refund after this: ${formatMoney(remaining, money)}`
+                : "That is more than was paid"
+              : remaining > 0
             ? `Still owed after this: ${formatMoney(remaining, money)}`
             : remaining < 0
               ? `Credit after this: ${formatMoney(-remaining, money)}`

@@ -4,6 +4,7 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FaIcon } from "@/components/fa-icon";
 import { MoneyText } from "@/components/money-text";
+import { RefundSaleDialog } from "@/components/money/refund-dialogs";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Panel } from "@/components/panel";
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, isDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import {
   compareIncome,
   periodPresets,
@@ -38,6 +40,12 @@ export default async function RevenuePage({
   const to = isDate(params.to) ? params.to : today;
   const settings = await getSettings();
   const revenue = await getRevenue(from, to, params.page);
+  const actor = await getActor();
+  const owner = Boolean(actor && isOwnerRole(actor.role));
+  const money = {
+    currency: settings.currency,
+    usdToLbpRate: settings.usdToLbpRate,
+  };
   const before = previousPeriod(from, to);
   const previous = await getIncomeTotal(before.from, before.to);
 
@@ -45,7 +53,7 @@ export default async function RevenuePage({
     <div>
       <PageHeader
         title="Revenue"
-        description="Membership payments and retail sales in one ledger"
+        description="Money in, money given back and money spent"
       />
 
       <nav aria-label="Period" className="mb-3 flex flex-wrap gap-2">
@@ -100,21 +108,35 @@ export default async function RevenuePage({
         </SubmitButton>
       </form>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
-          label="Period total"
+          label="Income"
           value={formatMoney(revenue.total, settings)}
           hint={`${compareIncome(revenue.total, previous)} (${formatMoney(previous, settings)}, ${before.from} to ${before.to})`}
         />
         <StatCard
-          label="Memberships"
-          value={formatMoney(revenue.membershipTotal, settings)}
+          label="Refunds"
+          value={formatMoney(revenue.refundTotal, settings)}
         />
         <StatCard
-          label="Retail"
-          value={formatMoney(revenue.retailTotal, settings)}
+          label="Expenses"
+          value={formatMoney(revenue.expenseTotal, settings)}
+          href={`/expenses?from=${from}&to=${to}`}
+        />
+        <StatCard
+          label="Net"
+          value={formatMoney(revenue.net, settings)}
+          hint="Income less refunds and expenses"
         />
       </div>
+      <p className="mb-4 text-sm text-subtle">
+        Memberships {formatMoney(revenue.membershipTotal, settings)} · Retail{" "}
+        {formatMoney(revenue.retailTotal, settings)} · Gross profit on goods
+        with a known cost {formatMoney(revenue.profit.cents, settings)}
+        {revenue.profit.unknownItems
+          ? ` (${revenue.profit.unknownItems} sold with no cost recorded)`
+          : ""}
+      </p>
 
       <Panel flush>
         {revenue.entries.length === 0 ? (
@@ -128,6 +150,7 @@ export default async function RevenuePage({
               { header: "Source" },
               { header: "Description" },
               { header: "Amount", end: true },
+              { header: "", end: true },
             ]}
             rows={revenue.entries.map((e) => ({
               key: e.id,
@@ -141,6 +164,16 @@ export default async function RevenuePage({
                   money={settings}
                   className="font-medium"
                 />,
+                // The desk may only give back what was sold today.
+                e.sale && (owner || e.sale.soldOn === today) ? (
+                  <RefundSaleDialog
+                    key={`refund-${e.sale.items.map((i) => i.left).join()}`}
+                    saleId={e.sale.id}
+                    method={e.sale.method}
+                    items={e.sale.items}
+                    money={money}
+                  />
+                ) : null,
               ],
             }))}
           />

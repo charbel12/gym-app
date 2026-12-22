@@ -2,7 +2,11 @@ import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
+  auditLog,
   charges,
+  expenses,
+  refundItems,
+  refunds,
   members,
   payments,
   plans,
@@ -120,7 +124,8 @@ function memberCondition(filter: MemberFilter, today: string) {
       return paused;
     case "owes":
       return sql`(select coalesce(sum(amount_cents), 0) from charges where charges.member_id = ${members.id})
-        > (select coalesce(sum(amount_cents), 0) from payments where payments.member_id = ${members.id})`;
+        - (select coalesce(sum(amount_cents), 0) from payments where payments.member_id = ${members.id})
+        + (select coalesce(sum(amount_cents), 0) from refunds where refunds.member_id = ${members.id}) > 0`;
     case "expired":
       return and(
         sql`not ${paused}`,
@@ -279,7 +284,18 @@ export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
       .orderBy(desc(charges.chargedAt), desc(charges.id))
       .limit(paymentLimit),
   );
-  // One list of both, newest first; a charge sits under its own payment.
+  const returned = await qAll(
+    db
+      .select()
+      .from(refunds)
+      .where(and(eq(refunds.memberId, id), eq(refunds.gymId, gymId)))
+      .orderBy(desc(refunds.refundedAt)),
+  );
+  const refunded = new Map<number, number>();
+  for (const r of returned) {
+    refunded.set(r.sourceId, (refunded.get(r.sourceId) ?? 0) + r.amountCents);
+  }
+  // One list of all, newest first; a charge sits under its own payment.
   const timeline = [
     ...pays.map((p) => ({
       key: `payment-${p.id}`,
@@ -290,6 +306,23 @@ export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
       method: p.method,
       tenderedCurrency: p.tenderedCurrency,
       tenderedAmount: p.tenderedAmount,
+      paymentId: p.id,
+      /** How much of it can still be refunded. */
+      refundableCents: p.amountCents - (refunded.get(p.id) ?? 0),
+      hasSubscription: p.subscriptionId !== null,
+    })),
+    ...returned.map((r) => ({
+      key: `refund-${r.id}`,
+      kind: "refund" as const,
+      at: r.refundedAt,
+      note: r.reason,
+      amountCents: r.amountCents,
+      method: r.method,
+      tenderedCurrency: r.tenderedCurrency,
+      tenderedAmount: r.tenderedAmount,
+      paymentId: null,
+      refundableCents: 0,
+      hasSubscription: false,
     })),
     ...asked.map((c) => ({
       key: `charge-${c.id}`,
@@ -300,6 +333,9 @@ export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
       method: null,
       tenderedCurrency: null,
       tenderedAmount: null,
+      paymentId: null,
+      refundableCents: 0,
+      hasSubscription: false,
     })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at) || b.kind.localeCompare(a.kind))
@@ -310,7 +346,7 @@ export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
     member,
     subscriptions: subs,
     timeline,
-    timelineCount: paymentCount + chargeCount,
+    timelineCount: paymentCount + chargeCount + returned.length,
     balanceCents: balances.get(id) ?? 0,
   };
 }
@@ -323,6 +359,7 @@ export async function getBalances(memberIds: number[]) {
   for (const [table, sign] of [
     [charges, 1],
     [payments, -1],
+    [refunds, 1],
   ] as const) {
     const rows = await qAll(
       db
@@ -335,6 +372,7 @@ export async function getBalances(memberIds: number[]) {
         .groupBy(table.memberId),
     );
     for (const row of rows) {
+      if (row.memberId === null) continue;
       balances.set(
         row.memberId,
         (balances.get(row.memberId) ?? 0) + sign * row.total,
@@ -356,6 +394,8 @@ export async function getTotalOwed() {
           select member_id, amount_cents as cents from charges where gym_id = ${gymId}
           union all
           select member_id, -amount_cents from payments where gym_id = ${gymId}
+          union all
+          select member_id, amount_cents from refunds where gym_id = ${gymId} and member_id is not null
         ) group by member_id having sum(cents) > 0)`,
       ),
   );
@@ -612,7 +652,7 @@ export async function getDashboard() {
 }
 
 type LedgerRow = {
-  kind: "p" | "s";
+  kind: "p" | "s" | "r";
   id: number;
   date: string;
   amountCents: number;
@@ -662,7 +702,37 @@ export async function getRevenue(
       .from(sales)
       .where(saleWhere),
   );
-  const count = (membership?.count ?? 0) + (retail?.count ?? 0);
+  const refundWhere = and(
+    eq(refunds.gymId, gymId),
+    gte(refunds.refundedAt, start),
+    lt(refunds.refundedAt, end),
+  );
+  const returned = await qGet(
+    db
+      .select({
+        total: sql<number>`coalesce(sum(${refunds.amountCents}), 0)`,
+        count: sql<number>`count(*)`,
+      })
+      .from(refunds)
+      .where(refundWhere),
+  );
+  const spent = await qGet(
+    db
+      .select({
+        total: sql<number>`coalesce(sum(${expenses.amountCents}), 0)`,
+      })
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.gymId, gymId),
+          gte(expenses.spentAt, start),
+          lt(expenses.spentAt, end),
+          sql`${expenses.voidedAt} is null`,
+        ),
+      ),
+  );
+  const count =
+    (membership?.count ?? 0) + (retail?.count ?? 0) + (returned?.count ?? 0);
   const current = clampPage(page, count);
 
   const ledger = (await db.all(sql`
@@ -677,19 +747,31 @@ export async function getRevenue(
       ${sales.method}, ${sales.note}, NULL
     FROM ${sales}
     WHERE ${saleWhere}
+    UNION ALL
+    SELECT 'r', ${refunds.id}, ${refunds.refundedAt}, -${refunds.amountCents},
+      ${refunds.method}, ${refunds.reason}, NULL
+    FROM ${refunds}
+    WHERE ${refundWhere}
     ORDER BY date DESC, id DESC
     LIMIT ${PAGE_SIZE} OFFSET ${(current - 1) * PAGE_SIZE}
   `)) as LedgerRow[];
 
   const saleIds = ledger.filter((r) => r.kind === "s").map((r) => r.id);
   const itemsBySale = new Map<number, string>();
+  const refundable = new Map<
+    number,
+    { saleItemId: number; name: string; left: number; unitCents: number }[]
+  >();
   if (saleIds.length) {
     const items = await qAll(
       db
         .select({
+          id: saleItems.id,
           saleId: saleItems.saleId,
           name: products.name,
           quantity: saleItems.quantity,
+          unitCents: saleItems.unitPriceCents,
+          refunded: sql<number>`coalesce((select sum(quantity) from refund_items where refund_items.sale_item_id = ${saleItems.id}), 0)`,
         })
         .from(saleItems)
         .innerJoin(products, eq(saleItems.productId, products.id))
@@ -701,17 +783,45 @@ export async function getRevenue(
       const prev = itemsBySale.get(item.saleId);
       const bit = `${item.name} ×${item.quantity}`;
       itemsBySale.set(item.saleId, prev ? `${prev}, ${bit}` : bit);
+      if (item.quantity > item.refunded) {
+        refundable.set(item.saleId, [
+          ...(refundable.get(item.saleId) ?? []),
+          {
+            saleItemId: item.id,
+            name: item.name,
+            left: item.quantity - item.refunded,
+            unitCents: item.unitCents,
+          },
+        ]);
+      }
     }
   }
 
   const entries = ledger.map((r) => ({
     id: `${r.kind}-${r.id}`,
     date: gymDate(r.date, timezone),
-    source: r.kind === "p" ? ("Membership" as const) : ("Retail" as const),
+    source:
+      r.kind === "p"
+        ? ("Membership" as const)
+        : r.kind === "s"
+          ? ("Retail" as const)
+          : ("Refund" as const),
     description:
       r.kind === "p"
         ? `${r.memberName}${r.note ? ` · ${r.note}` : ""}`
-        : itemsBySale.get(r.id) || r.note || "Retail sale",
+        : r.kind === "s"
+          ? itemsBySale.get(r.id) || r.note || "Retail sale"
+          : (r.note ?? "Refund"),
+    /** For a sale: what can still be refunded from it. */
+    sale:
+      r.kind === "s" && refundable.has(r.id)
+        ? {
+            id: r.id,
+            soldOn: gymDate(r.date, timezone),
+            method: r.method,
+            items: refundable.get(r.id)!,
+          }
+        : null,
     amountCents: r.amountCents,
     method: r.method,
   }));
@@ -726,6 +836,14 @@ export async function getRevenue(
     membershipTotal,
     retailTotal,
     total: membershipTotal + retailTotal,
+    refundTotal: returned?.total ?? 0,
+    expenseTotal: spent?.total ?? 0,
+    net:
+      membershipTotal +
+      retailTotal -
+      (returned?.total ?? 0) -
+      (spent?.total ?? 0),
+    profit: await getRetailProfit(start, end),
   };
 }
 
@@ -886,5 +1004,148 @@ export async function listRenewals(tab: RenewalTab, pageRaw?: string) {
     rows: rows.map((r) => ({ ...r, remindedAt: reminded.get(r.id) ?? null })),
     total,
     page,
+  };
+}
+
+/**
+ * Profit on goods whose cost is known. Refunds count in the period they were
+ * made: goods back in stock give up the margin, others the whole price.
+ */
+async function getRetailProfit(start: string, end: string) {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const sold = await qGet(
+    db
+      .select({
+        profit: sql<number>`coalesce(sum(case when ${saleItems.unitCostCents} is not null then ${saleItems.lineTotalCents} - ${saleItems.unitCostCents} * ${saleItems.quantity} end), 0)`,
+        unknown: sql<number>`coalesce(sum(case when ${saleItems.unitCostCents} is null then ${saleItems.quantity} else 0 end), 0)`,
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(saleItems.saleId, sales.id))
+      .where(
+        and(
+          eq(sales.gymId, gymId),
+          gte(sales.soldAt, start),
+          lt(sales.soldAt, end),
+        ),
+      ),
+  );
+  const back = await qGet(
+    db
+      .select({
+        lost: sql<number>`coalesce(sum(case when ${saleItems.unitCostCents} is null then 0
+          when ${refundItems.restocked} then (${saleItems.unitPriceCents} - ${saleItems.unitCostCents}) * ${refundItems.quantity}
+          else ${saleItems.unitPriceCents} * ${refundItems.quantity} end), 0)`,
+      })
+      .from(refundItems)
+      .innerJoin(refunds, eq(refundItems.refundId, refunds.id))
+      .innerJoin(saleItems, eq(refundItems.saleItemId, saleItems.id))
+      .where(
+        and(
+          eq(refunds.gymId, gymId),
+          gte(refunds.refundedAt, start),
+          lt(refunds.refundedAt, end),
+        ),
+      ),
+  );
+  return {
+    cents: (sold?.profit ?? 0) - (back?.lost ?? 0),
+    unknownItems: sold?.unknown ?? 0,
+  };
+}
+
+export async function listExpenses(options: {
+  from: string;
+  to: string;
+  category?: string;
+  page?: string;
+}) {
+  const db = await getOperationalDb();
+  const { timezone } = await getSettings();
+  const where = and(
+    eq(expenses.gymId, currentGymId()),
+    gte(expenses.spentAt, gymDayRange(options.from, timezone).start),
+    lt(expenses.spentAt, gymDayRange(options.to, timezone).end),
+    options.category ? eq(expenses.category, options.category) : undefined,
+  );
+  const totals = await qGet(
+    db
+      .select({
+        count: sql<number>`count(*)`,
+        total: sql<number>`coalesce(sum(case when ${expenses.voidedAt} is null then ${expenses.amountCents} else 0 end), 0)`,
+      })
+      .from(expenses)
+      .where(where),
+  );
+  const count = totals?.count ?? 0;
+  const page = clampPage(options.page, count);
+  const rows = await qAll(
+    db
+      .select()
+      .from(expenses)
+      .where(where)
+      .orderBy(desc(expenses.spentAt), desc(expenses.id))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
+  );
+  return {
+    rows: rows.map((r) => ({ ...r, date: gymDate(r.spentAt, timezone) })),
+    count,
+    page,
+    total: totals?.total ?? 0,
+  };
+}
+
+export async function listActivity(options: {
+  person?: string;
+  action?: string;
+  date?: string;
+  page?: string;
+}) {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const { timezone } = await getSettings();
+  const day = options.date ? gymDayRange(options.date, timezone) : null;
+  const where = and(
+    eq(auditLog.gymId, gymId),
+    options.person ? eq(auditLog.actorEmail, options.person) : undefined,
+    options.action ? eq(auditLog.action, options.action) : undefined,
+    day ? gte(auditLog.createdAt, day.start) : undefined,
+    day ? lt(auditLog.createdAt, day.end) : undefined,
+  );
+  const count =
+    (
+      await qGet(
+        db.select({ c: sql<number>`count(*)` }).from(auditLog).where(where),
+      )
+    )?.c ?? 0;
+  const page = clampPage(options.page, count);
+  const rows = await qAll(
+    db
+      .select()
+      .from(auditLog)
+      .where(where)
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
+  );
+  const distinct = async (
+    column: typeof auditLog.actorEmail | typeof auditLog.action,
+  ) =>
+    (
+      await qAll(
+        db
+          .selectDistinct({ value: column })
+          .from(auditLog)
+          .where(eq(auditLog.gymId, gymId))
+          .orderBy(asc(column)),
+      )
+    ).map((r) => r.value);
+  return {
+    rows,
+    count,
+    page,
+    people: await distinct(auditLog.actorEmail),
+    actions: await distinct(auditLog.action),
   };
 }

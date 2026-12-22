@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CurrencySwitcher } from "@/components/currency-switcher";
 import { PageHeader } from "@/components/page-header";
 import { ReminderForm } from "@/components/settings/reminder-form";
@@ -111,6 +112,17 @@ export default async function SettingsPage({
               countryCode={settings.defaultCountryCode}
               gymName={settings.gymName}
             />
+          </Panel>
+        ) : null}
+
+        {owner ? (
+          <Panel title="Activity">
+            <Link
+              href="/settings/activity"
+              className="text-sm font-medium underline"
+            >
+              See who did what
+            </Link>
           </Panel>
         ) : null}
 

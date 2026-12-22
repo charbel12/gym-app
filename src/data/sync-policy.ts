@@ -1,8 +1,17 @@
 import { createHash } from "node:crypto";
-import { eq, getTableColumns, type Column } from "drizzle-orm";
+import { and, eq, sql, getTableColumns, type Column } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDb } from "@/db";
-import { charges, payments, users } from "@/db/schema";
+import {
+  charges,
+  payments,
+  refundItems,
+  refunds,
+  saleItems,
+  sales,
+  settings,
+  users,
+} from "@/db/schema";
 import {
   OLD_DEFAULT_OWNER,
   UNUSABLE_PASSWORD,
@@ -10,6 +19,7 @@ import {
 } from "@/lib/password";
 import { withoutDeviceFields } from "./device-fields";
 import { qGet, qRun } from "./exec";
+import { DEFAULT_TIMEZONE, gymDate } from "@/lib/dates";
 import {
   applyChange,
   finishBatch,
@@ -39,6 +49,10 @@ const DESK_UPSERT = new Set([
   "sales",
   "sale_items",
   "reminders",
+  "refunds",
+  "refund_items",
+  "expenses",
+  "audit_log",
 ]);
 const DESK_SETTINGS = ["currency", "usdToLbpRate", "updatedAt"];
 
@@ -76,6 +90,88 @@ const changeShape = z.object({
   payload: z.record(z.string(), z.unknown()),
   updatedAt: z.string(),
 });
+
+/** Money records: what was recorded is never rewritten. */
+const FIXED_AMOUNT: Record<string, string> = {
+  payments: "amountCents",
+  sales: "totalCents",
+  charges: "amountCents",
+  expenses: "amountCents",
+};
+
+async function soldToday(db: AppDb, saleId: number, refundedAt: string) {
+  const sale = await qGet(db.select().from(sales).where(eq(sales.id, saleId)));
+  if (!sale) return false;
+  const row = await qGet(db.select().from(settings).limit(1));
+  const zone = row?.timezone || DEFAULT_TIMEZONE;
+  return gymDate(sale.soldAt, zone) === gymDate(refundedAt, zone);
+}
+
+/** A new refund, or a line of one, must be allowed and must fit. */
+async function judgeRefund(
+  db: AppDb,
+  entity: string,
+  payload: Record<string, unknown>,
+  desk: boolean,
+) {
+  if (entity === "refunds") {
+    const type = payload.sourceType as "sale" | "payment";
+    const sourceId = Number(payload.sourceId);
+    if (desk && type !== "sale") return "Only an owner can refund a payment";
+    if (
+      desk &&
+      !(await soldToday(db, sourceId, String(payload.refundedAt)))
+    ) {
+      return "Only an owner can refund a sale from an earlier day";
+    }
+    const source =
+      type === "sale"
+        ? (await qGet(db.select().from(sales).where(eq(sales.id, sourceId))))
+            ?.totalCents
+        : (
+            await qGet(
+              db.select().from(payments).where(eq(payments.id, sourceId)),
+            )
+          )?.amountCents;
+    const done = await qGet(
+      db
+        .select({ c: sql<number>`coalesce(sum(${refunds.amountCents}), 0)` })
+        .from(refunds)
+        .where(
+          and(eq(refunds.sourceType, type), eq(refunds.sourceId, sourceId)),
+        ),
+    );
+    if (
+      source === undefined ||
+      (done?.c ?? 0) + Number(payload.amountCents) > source
+    ) {
+      return "More would be refunded than was paid";
+    }
+    return null;
+  }
+
+  const refund = await qGet(
+    db.select().from(refunds).where(eq(refunds.id, Number(payload.refundId))),
+  );
+  if (!refund || refund.sourceType !== "sale") return "Refund not found";
+  if (desk && !(await soldToday(db, refund.sourceId, refund.refundedAt))) {
+    return "Only an owner can refund a sale from an earlier day";
+  }
+  const itemId = Number(payload.saleItemId);
+  const item = await qGet(
+    db.select().from(saleItems).where(eq(saleItems.id, itemId)),
+  );
+  const done = await qGet(
+    db
+      .select({ c: sql<number>`coalesce(sum(${refundItems.quantity}), 0)` })
+      .from(refundItems)
+      .where(eq(refundItems.saleItemId, itemId)),
+  );
+  if (!item || (done?.c ?? 0) + Number(payload.quantity) > item.quantity) {
+    return "More would be refunded than was sold";
+  }
+  return null;
+}
 
 type Verdict = { apply: SyncChange } | { reject: string } | { skip: true };
 
@@ -164,6 +260,36 @@ async function judge(
     if (!existing) return { reject: "Only an owner can add settings" };
   } else if (desk && !DESK_UPSERT.has(entity)) {
     return { reject: "Only an owner can change this" };
+  } else {
+    const table = TABLES[entity as keyof typeof TABLES];
+    const existing = (await qGet(
+      db.select().from(table).where(eq(table.id, change.entityId)),
+    )) as Record<string, unknown> | undefined;
+    const amount = FIXED_AMOUNT[entity];
+    if (entity === "audit_log") {
+      if (existing) return { skip: true };
+      // Who did it comes from the sign-in, not from what was sent.
+      const who = await qGet(
+        db.select().from(users).where(eq(users.id, actor.userId)),
+      );
+      payload.actorEmail = who?.email ?? "Unknown";
+      payload.actorRole = actor.role;
+    } else if (entity === "refunds" || entity === "refund_items") {
+      if (existing) return { skip: true };
+      const problem = await judgeRefund(db, entity, payload, desk);
+      if (problem) return { reject: problem };
+    } else if (existing && amount) {
+      if (amount in payload && payload[amount] !== existing[amount]) {
+        return { reject: "Amounts already recorded cannot be changed" };
+      }
+      if (
+        desk &&
+        entity === "expenses" &&
+        payload.updatedAt !== existing.updatedAt
+      ) {
+        return { reject: "Only an owner can change an expense" };
+      }
+    }
   }
 
   return {

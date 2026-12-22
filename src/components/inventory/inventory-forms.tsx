@@ -5,7 +5,11 @@ import {
   faMinus,
   faPlus,
 } from "@fortawesome/free-solid-svg-icons";
-import { adjustStockAction, createProductAction } from "@/lib/actions";
+import {
+  adjustStockAction,
+  createProductAction,
+  setProductCostAction,
+} from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
 import { FormDialog } from "@/components/form-dialog";
 import { Input } from "@/components/ui/input";
@@ -52,6 +56,10 @@ export function AddProductDialog({
             min={0}
             required
           />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="new-cost">Cost ({currency}), optional</Label>
+          <Input id="new-cost" name="cost" type="number" step="any" min={0} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="quantity">Quantity</Label>
@@ -120,6 +128,46 @@ export function AdjustStockDialog({
           name="reason"
           required
           defaultValue={add ? "Delivery" : "Damaged or lost"}
+        />
+      </div>
+    </FormDialog>
+  );
+}
+
+/** What a unit costs the gym, for working out profit. Blank means unknown. */
+export function CostDialog({
+  productId,
+  name,
+  cost,
+}: {
+  productId: number;
+  name: string;
+  /** In the display currency. */
+  cost: number | null;
+}) {
+  return (
+    <FormDialog
+      trigger={cost === null ? "Set cost" : "Cost"}
+      triggerProps={{
+        variant: "ghost",
+        size: "sm",
+        "aria-label": `Set the cost of ${name}`,
+      }}
+      title={`Cost of ${name}`}
+      submit="Save cost"
+      action={setProductCostAction}
+      success="Cost saved"
+    >
+      <input type="hidden" name="productId" value={productId} />
+      <div className="space-y-1">
+        <Label htmlFor="cost">Cost of one, in the current currency</Label>
+        <Input
+          id="cost"
+          name="cost"
+          type="number"
+          min="0"
+          step="any"
+          defaultValue={cost ?? ""}
         />
       </div>
     </FormDialog>

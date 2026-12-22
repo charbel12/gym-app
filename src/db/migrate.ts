@@ -137,6 +137,60 @@ CREATE TABLE IF NOT EXISTS charges (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS refunds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  source_type TEXT NOT NULL,
+  source_id INTEGER NOT NULL,
+  member_id INTEGER REFERENCES members(id),
+  amount_cents INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT 'cash',
+  tendered_currency TEXT,
+  tendered_amount INTEGER,
+  usd_to_lbp_rate INTEGER,
+  reason TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  refunded_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS refund_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  refund_id INTEGER NOT NULL REFERENCES refunds(id),
+  sale_item_id INTEGER NOT NULL REFERENCES sale_items(id),
+  quantity INTEGER NOT NULL,
+  restocked INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT 'cash',
+  tendered_currency TEXT,
+  tendered_amount INTEGER,
+  usd_to_lbp_rate INTEGER,
+  spent_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  voided_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  actor_email TEXT NOT NULL,
+  actor_role TEXT NOT NULL,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER,
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
@@ -217,6 +271,8 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "sales", column: "tendered_currency", ddl: "ALTER TABLE sales ADD COLUMN tendered_currency TEXT" },
   { table: "sales", column: "tendered_amount", ddl: "ALTER TABLE sales ADD COLUMN tendered_amount INTEGER" },
   { table: "sales", column: "usd_to_lbp_rate", ddl: "ALTER TABLE sales ADD COLUMN usd_to_lbp_rate INTEGER" },
+  { table: "products", column: "cost_cents", ddl: "ALTER TABLE products ADD COLUMN cost_cents INTEGER" },
+  { table: "sale_items", column: "unit_cost_cents", ddl: "ALTER TABLE sale_items ADD COLUMN unit_cost_cents INTEGER" },
 ];
 
 /**
@@ -282,6 +338,10 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 10, gym_id, 'sale_items', id FROM sale_items
   UNION ALL SELECT 11, gym_id, 'reminders', id FROM reminders
   UNION ALL SELECT 5, gym_id, 'charges', id FROM charges
+  UNION ALL SELECT 12, gym_id, 'refunds', id FROM refunds
+  UNION ALL SELECT 13, gym_id, 'refund_items', id FROM refund_items
+  UNION ALL SELECT 14, gym_id, 'expenses', id FROM expenses
+  UNION ALL SELECT 15, gym_id, 'audit_log', id FROM audit_log
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -299,6 +359,13 @@ CREATE INDEX IF NOT EXISTS sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (product_id);
 CREATE INDEX IF NOT EXISTS charges_member ON charges (member_id, charged_at);
 CREATE INDEX IF NOT EXISTS sync_log_entity ON sync_log (entity, entity_id);
+CREATE INDEX IF NOT EXISTS refunds_gym_at ON refunds (gym_id, refunded_at);
+CREATE INDEX IF NOT EXISTS refunds_source ON refunds (source_type, source_id);
+CREATE INDEX IF NOT EXISTS refunds_member ON refunds (member_id);
+CREATE INDEX IF NOT EXISTS refund_items_refund ON refund_items (refund_id);
+CREATE INDEX IF NOT EXISTS refund_items_item ON refund_items (sale_item_id);
+CREATE INDEX IF NOT EXISTS expenses_gym_at ON expenses (gym_id, spent_at);
+CREATE INDEX IF NOT EXISTS audit_gym_at ON audit_log (gym_id, created_at);
 CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;

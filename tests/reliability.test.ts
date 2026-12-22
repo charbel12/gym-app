@@ -141,6 +141,9 @@ function shared(db: Db) {
     stockMoves: query("SELECT * FROM stock_moves ORDER BY id"),
     sales: query("SELECT * FROM sales ORDER BY id"),
     saleItems: query("SELECT * FROM sale_items ORDER BY id"),
+    refunds: query("SELECT * FROM refunds ORDER BY id"),
+    refundItems: query("SELECT * FROM refund_items ORDER BY id"),
+    expenses: query("SELECT * FROM expenses ORDER BY id"),
     reminders: query("SELECT * FROM reminders ORDER BY id"),
   };
 }
@@ -328,6 +331,41 @@ describe("charges", () => {
     );
     expect(charge).toMatchObject([{ id: 2 ** 49 + 4242, amount_cents: 700 }]);
     expect(shared(desks.b.db).charges).toEqual(shared(server).charges);
+  });
+});
+
+describe("refunds and expenses", () => {
+  it("made on one desk reach the server and the other desk", async () => {
+    onDesk("a");
+    await m.createProduct({ name: "Back", sku: "BACK", price: "3", quantity: 4 });
+    const product = desks.a.db.select().from(s.products).all().at(-1)!;
+    const sale = await m.completeSale({
+      items: [{ productId: product.id, quantity: 2 }],
+    });
+    if (!("saleId" in sale)) throw new Error(sale.error);
+    const item = desks.a.db
+      .select()
+      .from(s.saleItems)
+      .where(eq(s.saleItems.saleId, sale.saleId))
+      .get()!;
+    await m.refundSale({
+      saleId: sale.saleId,
+      items: [{ saleItemId: item.id, quantity: 1, restock: true }],
+      reason: "Wrong size",
+    });
+    await m.addExpense({
+      category: "Other",
+      description: "Water",
+      amountPaid: "2",
+    });
+    await syncDesk("a");
+    await syncDesk("b");
+    expect(desks.a.db.select().from(s.syncRejections).all()).toEqual([]);
+    for (const table of ["refunds", "refundItems", "expenses"] as const) {
+      expect(shared(server)[table]).toHaveLength(1);
+      expect(shared(desks.b.db)[table]).toEqual(shared(server)[table]);
+    }
+    expect(server.select().from(s.auditLog).all().length).toBeGreaterThan(0);
   });
 });
 

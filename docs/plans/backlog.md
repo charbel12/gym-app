@@ -28,3 +28,4 @@ Add unrelated problems here, with the file and a short description.
 - `src/data/sync.ts`: deleted rows are not put in the change log, so a deletion never reaches other devices. Nothing deletes business rows today.
 - `src/components/ui/{card,select,tabs}.tsx`: no longer imported anywhere.
 - Reminders use one message for both upcoming and lapsed members ("ends on …"); a separate one for expired would read better.
+- A refund the server rejects stays on the desk that made it (listed under Settings) and its stock movement is kept; correcting it is manual.

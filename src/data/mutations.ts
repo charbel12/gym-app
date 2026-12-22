@@ -2,6 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { getOperationalDb, type AppDb } from "@/db";
 import {
   charges,
+  expenses,
+  refundItems,
+  refunds,
   members,
   payments,
   plans,
@@ -14,8 +17,9 @@ import {
   subscriptions,
   users,
 } from "@/db/schema";
+import { audit, LOCAL_ACTOR, type AuditActor } from "./audit";
 import { currentGymId, readSettingsRow } from "./context";
-import { qGet, qRun } from "./exec";
+import { qAll, qGet, qRun } from "./exec";
 import { enqueueOutbox } from "./outbox";
 import { newRowId } from "./ids";
 import { getSettings } from "./queries";
@@ -31,9 +35,14 @@ import {
   stockDelta,
   valid,
 } from "./validation";
-import { addDays, daysBetween, gymToday } from "@/lib/dates";
+import { addDays, daysBetween, gymDate, gymToday } from "@/lib/dates";
+import { EXPENSE_CATEGORIES } from "@/lib/categories";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
-import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import {
+  displayToUsdCents,
+  formatMoney,
+  normalizeCurrency,
+} from "@/lib/money";
 import {
   fullAmount,
   parseTendered,
@@ -112,6 +121,8 @@ async function priceFromDisplay(value: string) {
 /** Change the settings row, if there is one, and queue it for sync. */
 async function updateSettings(
   values: Partial<typeof settings.$inferInsert>,
+  actor: AuditActor,
+  summary: string,
 ) {
   const row = await readSettingsRow();
   if (!row) return;
@@ -127,26 +138,38 @@ async function updateSettings(
       "settings",
       await qGet(db.select().from(settings).where(eq(settings.id, row.id))),
     );
+    await audit(db, actor, "settings", "settings", row.id, summary);
   });
 }
 
-export async function setDisplayCurrency(currencyRaw: string) {
-  await updateSettings({ currency: normalizeCurrency(currencyRaw) });
+export async function setDisplayCurrency(
+  currencyRaw: string,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const currency = normalizeCurrency(currencyRaw);
+  await updateSettings({ currency }, actor, `Prices shown in ${currency}`);
 }
 
-export async function setUsdToLbpRate(rateRaw: number) {
+export async function setUsdToLbpRate(
+  rateRaw: number,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   const rate = Math.round(rateRaw);
   if (!Number.isFinite(rate) || rate < 1) {
     return { error: "Enter a valid LBP per USD rate" };
   }
-  await updateSettings({ usdToLbpRate: rate });
+  await updateSettings(
+    { usdToLbpRate: rate },
+    actor,
+    `Exchange rate set to ${rate} LBP`,
+  );
   return { ok: true as const };
 }
 
-export async function setReminderSettings(input: {
-  template: string;
-  countryCode: string;
-}) {
+export async function setReminderSettings(
+  input: { template: string; countryCode: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   const template = input.template.trim();
   const countryCode = input.countryCode.trim().replace(/^\+/, "");
   if (!template) return { error: "Write a message" };
@@ -158,17 +181,18 @@ export async function setReminderSettings(input: {
   if (!/^[1-9]\d{0,3}$/.test(countryCode)) {
     return { error: "Enter the country code as digits, such as 961" };
   }
-  await updateSettings({
-    reminderTemplate: template,
-    defaultCountryCode: countryCode,
-  });
+  await updateSettings(
+    { reminderTemplate: template, defaultCountryCode: countryCode },
+    actor,
+    "Changed the reminder message",
+  );
   return { ok: true as const };
 }
 
-export async function recordReminder(input: {
-  subscriptionId: number;
-  createdBy: string;
-}) {
+export async function recordReminder(
+  input: { subscriptionId: number; createdBy: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   return mutate(async (db) => {
     const sub = await requireSubscription(db, input.subscriptionId);
     const ts = nowIso();
@@ -187,18 +211,24 @@ export async function recordReminder(input: {
       .returning()
       .get();
     await afterWrite(db, "reminders", reminder);
+    const member = await requireMember(db, sub.memberId);
+    await audit(db, actor, "reminder", "members", member.id, `Opened a reminder to ${member.fullName}`);
     return { ok: true as const };
   });
 }
 
 /** The storage mode belongs to this PC and is never synced. */
-export async function setAppMode(mode: "local" | "cloud") {
+export async function setAppMode(
+  mode: "local" | "cloud",
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   const row = await readSettingsRow();
   if (row) {
     await withTransaction(async (db) => {
       await qRun(
         db.update(settings).set({ mode }).where(eq(settings.id, row.id)),
       );
+      await audit(db, actor, "mode", "settings", row.id, `Switched to ${mode}`);
     });
   }
   return { ok: true as const };
@@ -292,7 +322,15 @@ async function balanceOf(db: AppDb, memberId: number) {
           .where(eq(table.memberId, memberId)),
       )
     )?.c ?? 0;
-  return (await total(charges)) - (await total(payments));
+  const returned = await qGet(
+    db
+      .select({ c: sql<number>`coalesce(sum(${refunds.amountCents}), 0)` })
+      .from(refunds)
+      .where(eq(refunds.memberId, memberId)),
+  );
+  return (
+    (await total(charges)) - (await total(payments)) + (returned?.c ?? 0)
+  );
 }
 
 /** Start a plan today, charging its price. */
@@ -365,7 +403,7 @@ export async function createMember(input: {
   phone?: string;
   notes?: string;
   planId?: number;
-} & PaymentInput) {
+} & PaymentInput, actor: AuditActor = LOCAL_ACTOR) {
   const fullName = input.fullName.trim();
   if (!fullName) return { error: "Name is required" };
   const startDate = await today();
@@ -398,6 +436,7 @@ export async function createMember(input: {
     if (plan && tender) {
       await startSubscription(db, member.id, plan, tender, startDate);
     }
+    await audit(db, actor, "member.create", "members", member.id, `Added ${fullName}${plan && tender ? ` on ${plan.name}, paid ${formatMoney(tender.amountCents)}` : ""}`);
     return { ok: true as const, memberId: member.id };
   });
 }
@@ -409,7 +448,7 @@ export async function updateMember(input: {
   phone?: string;
   notes?: string;
   status?: string;
-}) {
+}, actor: AuditActor = LOCAL_ACTOR) {
   const fullName = input.fullName.trim();
   if (!input.id || !fullName) return { error: "Invalid member" };
   return mutate(async (db) => {
@@ -429,6 +468,7 @@ export async function updateMember(input: {
         .where(eq(members.id, input.id)),
     );
     await afterWrite(db, "members", await requireMember(db, input.id));
+    await audit(db, actor, "member.update", "members", input.id, `Edited ${fullName}`);
     return { ok: true as const };
   });
 }
@@ -453,7 +493,10 @@ async function planValues(input: PlanInput) {
   };
 }
 
-export async function createPlan(input: PlanInput) {
+export async function createPlan(
+  input: PlanInput,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   return mutate(async (db) => {
     const ts = nowIso();
     const plan = await db
@@ -469,11 +512,15 @@ export async function createPlan(input: PlanInput) {
       .returning()
       .get();
     await afterWrite(db, "plans", plan);
+    await audit(db, actor, "plan.create", "plans", plan.id, `Created plan ${plan.name} at ${formatMoney(plan.priceCents)}`);
     return { ok: true as const };
   });
 }
 
-export async function updatePlan(input: PlanInput & { id: number }) {
+export async function updatePlan(
+  input: PlanInput & { id: number },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   return mutate(async (db) => {
     await requirePlan(db, input.id);
     await qRun(
@@ -482,12 +529,18 @@ export async function updatePlan(input: PlanInput & { id: number }) {
         .set({ ...(await planValues(input)), updatedAt: nowIso() })
         .where(eq(plans.id, input.id)),
     );
-    await afterWrite(db, "plans", await requirePlan(db, input.id));
+    const plan = await requirePlan(db, input.id);
+    await afterWrite(db, "plans", plan);
+    await audit(db, actor, "plan.update", "plans", plan.id, `Edited plan ${plan.name}, now ${formatMoney(plan.priceCents)}`);
     return { ok: true as const };
   });
 }
 
-export async function togglePlan(id: number, active: boolean) {
+export async function togglePlan(
+  id: number,
+  active: boolean,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   return mutate(async (db) => {
     await requirePlan(db, id);
     await qRun(
@@ -496,26 +549,31 @@ export async function togglePlan(id: number, active: boolean) {
         .set({ active: !active, updatedAt: nowIso() })
         .where(eq(plans.id, id)),
     );
-    await afterWrite(db, "plans", await requirePlan(db, id));
+    const plan = await requirePlan(db, id);
+    await afterWrite(db, "plans", plan);
+    await audit(db, actor, "plan.update", "plans", id, `${plan.active ? "Activated" : "Deactivated"} plan ${plan.name}`);
     return { ok: true as const };
   });
 }
 
 export async function assignSubscription(
   input: { memberId: number; planId: number } & PaymentInput,
+  actor: AuditActor = LOCAL_ACTOR,
 ) {
   const startDate = await today();
   return mutate(async (db) => {
-    await requireMember(db, input.memberId);
+    const member = await requireMember(db, input.memberId);
     const plan = await requirePlan(db, input.planId);
     const tender = await readTender(input, plan.priceCents);
     await startSubscription(db, input.memberId, plan, tender, startDate);
+    await audit(db, actor, "subscription.assign", "members", member.id, `Assigned ${plan.name} to ${member.fullName}, paid ${formatMoney(tender.amountCents)}`);
     return { ok: true as const };
   });
 }
 
 export async function renewSubscription(
   input: { subscriptionId: number } & PaymentInput,
+  actor: AuditActor = LOCAL_ACTOR,
 ) {
   const now = await today();
   return mutate(async (db) => {
@@ -549,14 +607,16 @@ export async function renewSubscription(
       tender,
       note: `${plan.name} · renew`,
     });
+    const member = await requireMember(db, sub.memberId);
+    await audit(db, actor, "subscription.renew", "members", member.id, `Renewed ${plan.name} for ${member.fullName}, paid ${formatMoney(tender.amountCents)}`);
     return { ok: true as const };
   });
 }
 
-export async function freezeSubscription(input: {
-  subscriptionId: number;
-  freeze: boolean;
-}) {
+export async function freezeSubscription(
+  input: { subscriptionId: number; freeze: boolean },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   const now = await today();
   return mutate(async (db) => {
     const sub = await requireSubscription(db, input.subscriptionId);
@@ -609,6 +669,8 @@ export async function freezeSubscription(input: {
       "subscriptions",
       await requireSubscription(db, sub.id),
     );
+    const owner = await requireMember(db, sub.memberId);
+    await audit(db, actor, "subscription.freeze", "members", owner.id, `${input.freeze ? "Froze" : "Unfroze"} a subscription of ${owner.fullName}`);
     return { ok: true as const };
   });
 }
@@ -665,7 +727,8 @@ export async function createProduct(input: {
   price: string;
   quantity?: number;
   lowStockThreshold?: number;
-}) {
+  cost?: string;
+}, actor: AuditActor = LOCAL_ACTOR) {
   const name = input.name.trim();
   const sku = input.sku.trim();
   if (!name || !sku) return { error: "Name and SKU required" };
@@ -681,6 +744,9 @@ export async function createProduct(input: {
         name,
         sku,
         priceCents: await priceFromDisplay(input.price || "0"),
+        costCents: input.cost?.trim()
+          ? await priceFromDisplay(input.cost)
+          : null,
         quantityOnHand: 0,
         lowStockThreshold,
         active: true,
@@ -695,6 +761,7 @@ export async function createProduct(input: {
       await addStockMove(db, product.id, quantity, "Initial stock");
       await refreshStock(db, product.id);
     }
+    await audit(db, actor, "product.create", "products", product.id, `Added product ${name}, ${quantity} in stock`);
     return { ok: true as const };
   });
 }
@@ -703,7 +770,7 @@ export async function adjustStock(input: {
   productId: number;
   delta: number;
   reason?: string;
-}) {
+}, actor: AuditActor = LOCAL_ACTOR) {
   return mutate(async (db) => {
     const delta = valid(stockDelta, input.delta);
     const product = await requireProduct(db, input.productId);
@@ -717,6 +784,7 @@ export async function adjustStock(input: {
       (input.reason || "Adjustment").trim(),
     );
     await refreshStock(db, product.id);
+    await audit(db, actor, "stock.adjust", "products", product.id, `${product.name}: ${delta > 0 ? "+" : ""}${delta}${input.reason ? ` (${input.reason})` : ""}`);
     return { ok: true as const };
   });
 }
@@ -725,7 +793,7 @@ export async function completeSale(input: {
   items: { productId: number; quantity: number }[];
   method?: string;
   paidCurrency?: string;
-}) {
+}, actor: AuditActor = LOCAL_ACTOR) {
   return mutate(async (db) => {
     const items = valid(saleItemsInput, input.items);
 
@@ -741,6 +809,7 @@ export async function completeSale(input: {
         quantity: item.quantity,
         unitPriceCents: product.priceCents,
         lineTotalCents: product.priceCents * item.quantity,
+        unitCostCents: product.costCents,
       });
     }
 
@@ -782,6 +851,7 @@ export async function completeSale(input: {
       await addStockMove(db, line.productId, -line.quantity, `Sale #${sale.id}`);
       await refreshStock(db, line.productId);
     }
+    await audit(db, actor, "sale", "sales", sale.id, `Sold for ${formatMoney(amountCents)} by ${tender.method}`);
     return { ok: true as const, saleId: sale.id };
   });
 }
@@ -789,9 +859,10 @@ export async function completeSale(input: {
 /** Money against what a member owes. */
 export async function recordPayment(
   input: { memberId: number; note?: string } & PaymentInput,
+  actor: AuditActor = LOCAL_ACTOR,
 ) {
   return mutate(async (db) => {
-    await requireMember(db, input.memberId);
+    const member = await requireMember(db, input.memberId);
     const due = Math.max(0, await balanceOf(db, input.memberId));
     const tender = await readTender(input, due);
     if (tender.amountCents <= 0) throw new UserError("Enter the amount paid");
@@ -801,6 +872,7 @@ export async function recordPayment(
       note: input.note || null,
       ...tender,
     });
+    await audit(db, actor, "payment", "members", member.id, `Took ${formatMoney(tender.amountCents)} from ${member.fullName}`);
     return { ok: true as const };
   });
 }
@@ -831,10 +903,10 @@ async function addUser(
   return user;
 }
 
-export async function createDeskUser(input: {
-  email: string;
-  password: string;
-}) {
+export async function createDeskUser(
+  input: { email: string; password: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   const email = normalizeEmail(input.email);
   if (!email || !email.includes("@")) return { error: "Enter a valid email" };
   if (input.password.length < MIN_PASSWORD_LENGTH) {
@@ -850,6 +922,7 @@ export async function createDeskUser(input: {
     );
     if (existing) throw new UserError("That email already has an account");
     const user = await addUser(db, email, passwordHash, "desk");
+    await audit(db, actor, "user.create", "users", user.id, `Added desk account ${email}`);
     return { ok: true as const, userId: user.id };
   });
 }
@@ -870,6 +943,7 @@ export async function createFirstOwner(input: {
       throw new UserError("This gym already has accounts");
     }
     const user = await addUser(db, email, passwordHash, "owner");
+    await audit(db, { email, role: "owner" }, "user.create", "users", user.id, "Created the owner account");
     return { ok: true as const, userId: user.id };
   });
 }
@@ -883,7 +957,11 @@ async function findUser(userId: number, gymId: number) {
   );
 }
 
-async function storePassword(user: typeof users.$inferSelect, hash: string) {
+async function storePassword(
+  user: typeof users.$inferSelect,
+  hash: string,
+  actor: AuditActor,
+) {
   await withTransaction(async (db) => {
     await qRun(
       db
@@ -900,13 +978,14 @@ async function storePassword(user: typeof users.$inferSelect, hash: string) {
       "users",
       await qGet(db.select().from(users).where(eq(users.id, user.id))),
     );
+    await audit(db, actor, "user.password", "users", user.id, `Changed the password of ${user.email}`);
   });
 }
 
-export async function setDeskUserPassword(input: {
-  userId: number;
-  password: string;
-}) {
+export async function setDeskUserPassword(
+  input: { userId: number; password: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
   if (input.password.length < MIN_PASSWORD_LENGTH) {
     return { error: PASSWORD_TOO_SHORT };
   }
@@ -915,7 +994,7 @@ export async function setDeskUserPassword(input: {
   if (user.role !== "desk") {
     return { error: "Only desk passwords can be reset here" };
   }
-  await storePassword(user, await hashPassword(input.password));
+  await storePassword(user, await hashPassword(input.password), actor);
   return { ok: true as const };
 }
 
@@ -936,7 +1015,10 @@ export async function changeCloudPassword(input: {
     legacyUserInput(user.email, input.currentPassword),
   );
   if (!current.ok) return { error: "Current password is incorrect" };
-  await storePassword(user, await hashPassword(input.nextPassword));
+  await storePassword(user, await hashPassword(input.nextPassword), {
+    email: user.email,
+    role: user.role,
+  });
   return { ok: true as const };
 }
 
@@ -951,5 +1033,322 @@ export async function changeLocalPassword(input: {
     return { error: "Current password is incorrect" };
   }
   await setLocalPasswordHash(await hashPassword(input.nextPassword));
+  await withTransaction((db) =>
+    audit(db, LOCAL_ACTOR, "user.password", "settings", null, "Changed the admin password"),
+  );
   return { ok: true as const };
+}
+
+function readReason(value: string) {
+  const reason = value.trim();
+  if (!reason) throw new UserError("Say why the money is given back");
+  return reason.slice(0, 200);
+}
+
+async function refundedSoFar(
+  db: AppDb,
+  sourceType: "sale" | "payment",
+  sourceId: number,
+) {
+  const row = await qGet(
+    db
+      .select({ c: sql<number>`coalesce(sum(${refunds.amountCents}), 0)` })
+      .from(refunds)
+      .where(
+        and(
+          eq(refunds.sourceType, sourceType),
+          eq(refunds.sourceId, sourceId),
+        ),
+      ),
+  );
+  return row?.c ?? 0;
+}
+
+export async function refundSale(
+  input: {
+    saleId: number;
+    items: { saleItemId: number; quantity: number; restock: boolean }[];
+    method?: string;
+    paidCurrency?: string;
+    reason: string;
+  },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const { timezone } = await getSettings();
+  const now = await today();
+  return mutate(async (db) => {
+    const reason = readReason(input.reason);
+    const sale = await qGet(
+      db
+        .select()
+        .from(sales)
+        .where(
+          and(eq(sales.id, input.saleId), eq(sales.gymId, currentGymId())),
+        ),
+    );
+    if (!sale) throw new UserError("Sale not found");
+    if (actor.role === "desk" && gymDate(sale.soldAt, timezone) !== now) {
+      throw new UserError("Only an owner can refund a sale from an earlier day");
+    }
+
+    const lines = await qAll(
+      db.select().from(saleItems).where(eq(saleItems.saleId, sale.id)),
+    );
+    const chosen = [];
+    for (const wanted of input.items) {
+      if (!wanted.quantity) continue;
+      const quantity = valid(stockCount, wanted.quantity);
+      const line = lines.find((l) => l.id === wanted.saleItemId);
+      if (!line) throw new UserError("That item is not part of this sale");
+      const done = await qGet(
+        db
+          .select({ c: sql<number>`coalesce(sum(${refundItems.quantity}), 0)` })
+          .from(refundItems)
+          .where(eq(refundItems.saleItemId, line.id)),
+      );
+      // Count earlier entries of this request too.
+      const asked = chosen
+        .filter((c) => c.line.id === line.id)
+        .reduce((sum, c) => sum + c.quantity, 0);
+      if ((done?.c ?? 0) + asked + quantity > line.quantity) {
+        throw new UserError("More than was sold cannot be refunded");
+      }
+      chosen.push({ line, quantity, restock: wanted.restock });
+    }
+    if (!chosen.length) throw new UserError("Choose what to refund");
+
+    const amount = chosen.reduce(
+      (sum, c) => sum + c.quantity * c.line.unitPriceCents,
+      0,
+    );
+    if ((await refundedSoFar(db, "sale", sale.id)) + amount > sale.totalCents) {
+      throw new UserError("More than was paid cannot be refunded");
+    }
+    const currency = normalizeCurrency(input.paidCurrency ?? "USD");
+    const rate = (await getSettings()).usdToLbpRate;
+    const ts = nowIso();
+    const refund = await db
+      .insert(refunds)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        sourceType: "sale",
+        sourceId: sale.id,
+        amountCents: amount,
+        method: valid(paymentMethod, input.method || sale.method),
+        tenderedCurrency: currency,
+        tenderedAmount: fullAmount(amount, currency, rate),
+        usdToLbpRate: rate,
+        reason,
+        createdBy: actor.email,
+        refundedAt: ts,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "refunds", refund);
+
+    for (const { line, quantity, restock } of chosen) {
+      const item = await db
+        .insert(refundItems)
+        .values({
+          id: newRowId(),
+          gymId: currentGymId(),
+          refundId: refund.id,
+          saleItemId: line.id,
+          quantity,
+          restocked: restock,
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .returning()
+        .get();
+      await afterWrite(db, "refund_items", item);
+      if (restock) {
+        await addStockMove(db, line.productId, quantity, `Refund of sale #${sale.id}`);
+        await refreshStock(db, line.productId);
+      }
+    }
+    await audit(db, actor, "refund.sale", "sales", sale.id, `Refunded ${formatMoney(amount)} of a sale: ${reason}`);
+    return { ok: true as const };
+  });
+}
+
+export async function refundPayment(
+  input: {
+    paymentId: number;
+    reason: string;
+    cancelCharge?: boolean;
+    cancelSubscription?: boolean;
+  } & PaymentInput,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    if (actor.role === "desk") {
+      throw new UserError("Only an owner can refund a payment");
+    }
+    const reason = readReason(input.reason);
+    const payment = await qGet(
+      db
+        .select()
+        .from(payments)
+        .where(
+          and(
+            eq(payments.id, input.paymentId),
+            eq(payments.gymId, currentGymId()),
+          ),
+        ),
+    );
+    if (!payment) throw new UserError("Payment not found");
+    const left =
+      payment.amountCents - (await refundedSoFar(db, "payment", payment.id));
+    const tender = await readTender(input, left);
+    if (tender.amountCents <= 0 || tender.amountCents > left) {
+      throw new UserError(`At most ${formatMoney(left)} can be refunded`);
+    }
+    const ts = nowIso();
+    const refund = await db
+      .insert(refunds)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        sourceType: "payment",
+        sourceId: payment.id,
+        memberId: payment.memberId,
+        ...tender,
+        reason,
+        createdBy: actor.email,
+        refundedAt: ts,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "refunds", refund);
+
+    if (input.cancelCharge) {
+      const charge = await db
+        .insert(charges)
+        .values({
+          id: newRowId(),
+          gymId: currentGymId(),
+          memberId: payment.memberId,
+          subscriptionId: payment.subscriptionId,
+          amountCents: -tender.amountCents,
+          note: `Cancelled: ${reason}`,
+          chargedAt: ts,
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .returning()
+        .get();
+      await afterWrite(db, "charges", charge);
+    }
+    if (input.cancelSubscription && payment.subscriptionId) {
+      await qRun(
+        db
+          .update(subscriptions)
+          .set({ status: "cancelled", frozenAt: null, updatedAt: ts })
+          .where(eq(subscriptions.id, payment.subscriptionId)),
+      );
+      await afterWrite(
+        db,
+        "subscriptions",
+        await requireSubscription(db, payment.subscriptionId),
+      );
+    }
+    const member = await requireMember(db, payment.memberId);
+    await audit(db, actor, "refund.payment", "members", member.id, `Refunded ${formatMoney(tender.amountCents)} to ${member.fullName}: ${reason}`);
+    return { ok: true as const };
+  });
+}
+
+export async function addExpense(
+  input: {
+    category: string;
+    description: string;
+    amountPaid: string;
+    paidCurrency?: string;
+    method?: string;
+  },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    const category = EXPENSE_CATEGORIES.find((c) => c === input.category);
+    if (!category) throw new UserError("Choose a category");
+    const description = input.description.trim();
+    if (!description) throw new UserError("Say what it was for");
+    const tender = await readTender(input, 0);
+    if (tender.amountCents <= 0) throw new UserError("Enter the amount paid");
+    const ts = nowIso();
+    const expense = await db
+      .insert(expenses)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        category,
+        description,
+        ...tender,
+        spentAt: ts,
+        createdBy: actor.email,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "expenses", expense);
+    await audit(db, actor, "expense.add", "expenses", expense.id, `${category}: ${formatMoney(tender.amountCents)}, ${description}`);
+    return { ok: true as const };
+  });
+}
+
+export async function voidExpense(
+  id: number,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    if (actor.role === "desk") {
+      throw new UserError("Only an owner can void an expense");
+    }
+    const where = and(eq(expenses.id, id), eq(expenses.gymId, currentGymId()));
+    const expense = await qGet(db.select().from(expenses).where(where));
+    if (!expense) throw new UserError("Expense not found");
+    if (expense.voidedAt) throw new UserError("Already voided");
+    const ts = nowIso();
+    await qRun(
+      db.update(expenses).set({ voidedAt: ts, updatedAt: ts }).where(where),
+    );
+    await afterWrite(
+      db,
+      "expenses",
+      await qGet(db.select().from(expenses).where(where)),
+    );
+    await audit(db, actor, "expense.void", "expenses", id, `Voided ${expense.category}: ${formatMoney(expense.amountCents)}`);
+    return { ok: true as const };
+  });
+}
+
+export async function setProductCost(
+  input: { productId: number; cost: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    if (actor.role === "desk") {
+      throw new UserError("Only an owner can set a cost");
+    }
+    const product = await requireProduct(db, input.productId);
+    const costCents = input.cost.trim()
+      ? await priceFromDisplay(input.cost)
+      : null;
+    await qRun(
+      db
+        .update(products)
+        .set({ costCents, updatedAt: nowIso() })
+        .where(eq(products.id, product.id)),
+    );
+    await afterWrite(db, "products", await requireProduct(db, product.id));
+    await audit(db, actor, "product.cost", "products", product.id, `Cost of ${product.name}: ${costCents === null ? "unknown" : formatMoney(costCents)}`);
+    return { ok: true as const };
+  });
 }

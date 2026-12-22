@@ -5,6 +5,7 @@ import { DataTable } from "@/components/data-table";
 import { FaIcon } from "@/components/fa-icon";
 import { MemberForms } from "@/components/members/member-forms";
 import { MoneyText } from "@/components/money-text";
+import { RefundPaymentDialog } from "@/components/money/refund-dialogs";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { StatusBadge } from "@/components/status-badge";
@@ -23,6 +24,7 @@ import {
   subscriptionState,
 } from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import { planOptions } from "@/lib/plan-label";
 import {
   PAGE_SIZE,
@@ -49,6 +51,8 @@ export default async function MemberDetailPage({
   const plans = planOptions(await listPlans(true), settings);
   const { member, subscriptions, timeline, timelineCount, balanceCents } =
     detail;
+  const actor = await getActor();
+  const owner = Boolean(actor && isOwnerRole(actor.role));
   const money = {
     currency: settings.currency,
     usdToLbpRate: settings.usdToLbpRate,
@@ -140,7 +144,7 @@ export default async function MemberDetailPage({
       />
       {member.notes ? <p className="mb-4 text-sm">{member.notes}</p> : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Panel title="Subscriptions">
           {subscriptions.length === 0 ? (
             <p className="text-sm text-subtle">
@@ -190,6 +194,7 @@ export default async function MemberDetailPage({
                 { header: "What" },
                 { header: "Paid with" },
                 { header: "Amount", end: true },
+                { header: "", end: true },
               ]}
               rows={timeline.map((entry) => ({
                 key: entry.key,
@@ -197,7 +202,11 @@ export default async function MemberDetailPage({
                   gymDate(entry.at, settings.timezone),
                   <span key="what">
                     <span className="block">
-                      {entry.kind === "charge" ? "Charged" : "Paid"}
+                      {entry.kind === "charge"
+                        ? "Charged"
+                        : entry.kind === "payment"
+                          ? "Paid"
+                          : "Refunded"}
                     </span>
                     <span className="block text-xs text-subtle">
                       {entry.note}
@@ -219,9 +228,18 @@ export default async function MemberDetailPage({
                     cents={entry.amountCents}
                     money={settings}
                     className={
-                      entry.kind === "payment" ? "font-semibold" : "text-subtle"
+                      entry.kind === "charge" ? "text-subtle" : "font-semibold"
                     }
                   />,
+                  owner && entry.paymentId && entry.refundableCents > 0 ? (
+                    <RefundPaymentDialog
+                      key={`refund-${entry.refundableCents}`}
+                      paymentId={entry.paymentId}
+                      refundableCents={entry.refundableCents}
+                      hasSubscription={entry.hasSubscription}
+                      money={money}
+                    />
+                  ) : null,
                 ],
               }))}
             />

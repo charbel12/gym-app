@@ -4,11 +4,14 @@ import { EmptyState } from "@/components/empty-state";
 import {
   AddProductDialog,
   AdjustStockDialog,
+  CostDialog,
 } from "@/components/inventory/inventory-forms";
 import { MoneyText } from "@/components/money-text";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
 import { StatusBadge } from "@/components/status-badge";
+import { usdCentsToDisplay } from "@/lib/money";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import { getSettings, listAllProducts } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +24,8 @@ export default async function InventoryPage({
   const lowOnly = params.filter === "low";
   const settings = await getSettings();
   const all = await listAllProducts();
+  const actor = await getActor();
+  const owner = Boolean(actor && isOwnerRole(actor.role));
   const isLow = (p: (typeof all)[number]) =>
     p.active && p.quantityOnHand <= p.lowStockThreshold;
   const lowCount = all.filter(isLow).length;
@@ -92,7 +97,25 @@ export default async function InventoryPage({
                   {p.name}
                 </span>,
                 p.sku,
-                <MoneyText key="price" cents={p.priceCents} money={settings} />,
+                <span key="price">
+                  <MoneyText cents={p.priceCents} money={settings} />
+                  {owner ? (
+                    <CostDialog
+                      key={String(p.costCents)}
+                      productId={p.id}
+                      name={p.name}
+                      cost={
+                        p.costCents === null
+                          ? null
+                          : usdCentsToDisplay(
+                              p.costCents,
+                              settings.currency,
+                              settings.usdToLbpRate,
+                            )
+                      }
+                    />
+                  ) : null}
+                </span>,
                 <StatusBadge
                   key="status"
                   status={

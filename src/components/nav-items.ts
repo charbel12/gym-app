@@ -5,6 +5,7 @@ import {
   faCreditCard,
   faGaugeHigh,
   faGear,
+  faReceipt,
   faUsers,
   faWallet,
 } from "@fortawesome/free-solid-svg-icons";
@@ -25,6 +26,7 @@ export const NAV_GROUPS = [
       { href: "/plans", label: "Plans", icon: faCreditCard },
       { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
       { href: "/revenue", label: "Revenue", icon: faWallet },
+      { href: "/expenses", label: "Expenses", icon: faReceipt },
       { href: "/settings", label: "Settings", icon: faGear },
     ],
   },
