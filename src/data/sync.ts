@@ -103,9 +103,9 @@ async function upsertRow(
   gymId: number,
 ) {
   const table = tableFor(entity);
-  if (!table) return;
+  if (!table) return false;
   const id = Number(payload.id);
-  if (!id) return;
+  if (!id) return false;
   const existing = await qGet(
     db.select().from(table).where(eq(table.id, id)),
   );
@@ -121,17 +121,22 @@ async function upsertRow(
     }
     const currentAt = rowUpdatedAt(existing as Record<string, unknown>);
     if (currentAt && incomingAt && currentAt > incomingAt) {
-      return;
+      return false;
     }
     const rest = { ...payload };
     delete rest.id;
     delete rest.gym_id;
+    const stored = existing as Record<string, unknown>;
+    if (Object.entries(rest).every(([key, value]) => stored[key] === value)) {
+      return false;
+    }
     await qRun(db.update(table).set(rest as never).where(eq(table.id, id)));
-    return;
+    return true;
   }
   const insertPayload = { ...payload };
   delete insertPayload.gym_id;
   await qRun(db.insert(table).values(insertPayload as never));
+  return true;
 }
 
 export async function applyChanges(
@@ -139,6 +144,7 @@ export async function applyChanges(
   changes: SyncChange[],
   gymId = currentGymId(),
 ) {
+  let changed = 0;
   for (const raw of changes) {
     const change = bindChangeToGym(raw, gymId);
     if (change.op === "delete") {
@@ -158,10 +164,12 @@ export async function applyChanges(
         }
       }
       await qRun(db.delete(table).where(eq(table.id, change.entityId)));
+      if (existing) changed++;
       continue;
     }
-    await upsertRow(db, change.entity, change.payload, gymId);
+    if (await upsertRow(db, change.entity, change.payload, gymId)) changed++;
   }
+  return changed;
 }
 
 export async function collectChangesSince(
@@ -219,6 +227,8 @@ export async function pushChangesToHosted(
   await applyChanges(db, changes, gymId);
 }
 
+const SYNC_TIMEOUT_MS = 10_000;
+
 function cloudUrl() {
   return process.env.SPRING_CLUB_CLOUD_URL?.replace(/\/$/, "") || "";
 }
@@ -233,6 +243,7 @@ async function remoteSync(changes: SyncChange[], cursor: string | null, token: s
     method: "POST",
     headers,
     body: JSON.stringify({ changes, cursor }),
+    signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
   if (!res.ok) {
     const text = await res.text();
@@ -290,10 +301,32 @@ async function writeSyncState(
   }
 }
 
-export async function runDeskSync(sessionToken?: string | null) {
+let activeRun: Promise<DeskSyncResult> | null = null;
+/** Grows whenever a sync changes local rows, so open pages know to reload. */
+let revision = 0;
+
+export type DeskSyncResult = {
+  status: SyncStatusView;
+  /** Local rows this run inserted or changed. */
+  pulled: number;
+  revision: number;
+};
+
+/** Single flight: callers that arrive during a run share its result. */
+export function runDeskSync(sessionToken?: string | null) {
+  activeRun ??= syncDesk(sessionToken).finally(() => {
+    activeRun = null;
+  });
+  return activeRun;
+}
+
+async function syncDesk(
+  sessionToken?: string | null,
+): Promise<DeskSyncResult> {
   if (!(await isDeskCloud())) {
-    return getSyncStatus();
+    return { status: await getSyncStatus(), pulled: 0, revision };
   }
+  let applied = 0;
 
   await getHosted();
   const hostedKind = getHostedKind();
@@ -343,7 +376,8 @@ export async function runDeskSync(sessionToken?: string | null) {
       pulled = await collectChangesSince(cursor, gymId);
     }
 
-    await applyChanges(getLocalDb(), pulled.changes, gymId);
+    applied = await applyChanges(getLocalDb(), pulled.changes, gymId);
+    if (applied) revision++;
     await clearOutboxIds(outbox.map((r) => r.id));
     const remaining = await pendingOutboxCount();
     await writeSyncState({
@@ -354,10 +388,13 @@ export async function runDeskSync(sessionToken?: string | null) {
       hostedKind,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    let message = error instanceof Error ? error.message : String(error);
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
     const offline =
+      timedOut ||
       /fetch|network|ECONNREFUSED|ENOTFOUND|offline/i.test(message) ||
       message.includes("Failed to fetch");
+    if (timedOut) message = "The cloud server did not answer in time.";
     await markOutboxError(
       outbox.map((r) => r.id),
       message,
@@ -369,7 +406,7 @@ export async function runDeskSync(sessionToken?: string | null) {
     });
   }
 
-  return getSyncStatus();
+  return { status: await getSyncStatus(), pulled: applied, revision };
 }
 
 export async function getSyncStatus(): Promise<SyncStatusView> {
@@ -440,7 +477,3 @@ export async function getSyncStatus(): Promise<SyncStatusView> {
   };
 }
 
-export async function maybeSyncOnRequest(sessionToken?: string | null) {
-  if (!(await isDeskCloud())) return getSyncStatus();
-  return runDeskSync(sessionToken);
-}

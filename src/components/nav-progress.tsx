@@ -34,7 +34,13 @@ function NavProgressInner() {
       }, 8000);
     };
 
-    const onSubmit = () => {
+    const onSubmit = (event: Event) => {
+      // Only a GET form navigates; saving forms stay on the page. React marks
+      // forms with a function action with a `javascript:` URL.
+      const form = event.target as HTMLFormElement;
+      const method = (form.getAttribute("method") || "get").toLowerCase();
+      const action = form.getAttribute("action") || "";
+      if (method !== "get" || action.startsWith("javascript:")) return;
       setPendingFrom(routeKey);
       window.setTimeout(() => {
         setPendingFrom((current) => (current === routeKey ? null : current));
@@ -55,7 +61,7 @@ function NavProgressInner() {
     <div
       role="progressbar"
       aria-label="Loading"
-      className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden"
+      className="sc-delayed pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden"
     >
       <div className="sc-nav-bar h-full w-1/3 bg-[var(--sc-yellow)]" />
     </div>

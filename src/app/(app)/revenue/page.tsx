@@ -12,7 +12,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
+import { Pagination } from "@/components/pagination";
 import {
+  PAGE_SIZE,
   ensureSeeded,
   getRevenue,
   getSettings,
@@ -23,7 +25,7 @@ import {
 export default async function RevenuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; page?: string }>;
 }) {
   await ensureSeeded();
   const params = await searchParams;
@@ -32,7 +34,7 @@ export default async function RevenuePage({
   const from = params.from || defaultFrom;
   const to = params.to || today;
   const settings = await getSettings();
-  const revenue = await getRevenue(from, to);
+  const revenue = await getRevenue(from, to, params.page);
 
   return (
     <div>
@@ -130,6 +132,13 @@ export default async function RevenuePage({
             </TableBody>
           </Table>
         )}
+        <Pagination
+          pathname="/revenue"
+          params={params}
+          page={revenue.page}
+          pageSize={PAGE_SIZE}
+          total={revenue.count}
+        />
       </div>
     </div>
   );

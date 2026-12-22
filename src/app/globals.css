@@ -191,8 +191,9 @@
   animation: sc-fade-in 0.16s ease-out both;
 }
 
-.sc-pending-overlay {
-  animation: sc-fade-in 0.15s ease-out 90ms both;
+/* Fast pages finish before this shows. */
+.sc-delayed {
+  animation: sc-fade-in 1ms linear 120ms both;
 }
 
 .sc-pressable {
@@ -206,15 +207,6 @@
 
 .sc-pressable:active {
   transform: translateY(1px);
-}
-
-::view-transition {
-  pointer-events: none;
-}
-
-::view-transition-old(.sc-route),
-::view-transition-new(.sc-route) {
-  animation-duration: 180ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -232,13 +224,8 @@
   .sc-spinner,
   .sc-skel,
   .sc-page-enter,
-  .sc-fade-in,
-  .sc-pending-overlay {
+  .sc-fade-in {
     animation: none !important;
-  }
-
-  .sc-pending-overlay {
-    opacity: 1;
   }
 
   .sc-bar {
@@ -252,13 +239,6 @@
 
   .sc-pressable:active {
     transform: none;
-  }
-
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  ::view-transition-group(*) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
   }
 
   [data-slot="dialog-overlay"],

@@ -14,30 +14,41 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { MemberForms } from "@/components/members/member-forms";
+import { Pagination } from "@/components/pagination";
 import {
+  PAGE_SIZE,
   ensureSeeded,
+  getMember,
+  getMemberSubscriptions,
   getSettings,
   listMembers,
   listPlans,
-  listSubscriptions,
 } from "@/lib/queries";
 
 export default async function MembersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; id?: string }>;
+  searchParams: Promise<{ q?: string; id?: string; page?: string }>;
 }) {
   await ensureSeeded();
   const params = await searchParams;
-  const members = await listMembers(params.q);
-  const subs = await listSubscriptions();
+  const { rows: members, total, page } = await listMembers(
+    params.q,
+    params.page,
+  );
+  const subs = await getMemberSubscriptions(members.map((m) => m.id));
   const settings = await getSettings();
   const plans = await listPlans(true);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
-  const selected = members.find((m) => m.id === selectedId) ?? null;
-  const selectedSubs = selected
-    ? subs.filter((s) => s.memberId === selected.id)
-    : [];
+  // The selected member may be on another page or outside the search.
+  const onPage = members.find((m) => m.id === selectedId);
+  const selected =
+    onPage ?? (selectedId ? await getMember(selectedId) : undefined) ?? null;
+  const selectedSubs = onPage
+    ? subs.filter((s) => s.memberId === onPage.id)
+    : selected
+      ? await getMemberSubscriptions([selected.id])
+      : [];
 
   const createForm = (
     <MemberForms
@@ -52,7 +63,7 @@ export default async function MembersPage({
     <div>
       <PageHeader
         title="Members"
-        description={`${members.length} shown · profiles, plans, and status`}
+        description={`${total} ${params.q ? "matching" : "in total"} · profiles, plans, and status`}
         action={createForm}
       />
 
@@ -100,7 +111,7 @@ export default async function MembersPage({
                       (s.status === "active" || s.status === "frozen"),
                   );
                   const active = m.id === selectedId;
-                  const href = `/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}`;
+                  const href = `/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}${page > 1 ? `&page=${page}` : ""}`;
                   return (
                     <TableRow
                       key={m.id}
@@ -113,6 +124,7 @@ export default async function MembersPage({
                       <TableCell>
                         <Link
                           href={href}
+                          prefetch={false}
                           aria-current={active ? "true" : undefined}
                           className="font-medium after:absolute after:inset-0 hover:underline focus-visible:underline"
                         >
@@ -129,6 +141,13 @@ export default async function MembersPage({
                 })}
               </TableBody>
             </Table>
+            <Pagination
+              pathname="/members"
+              params={params}
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+            />
           </div>
 
           {selected ? (

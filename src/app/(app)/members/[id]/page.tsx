@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
 import {
+  PAGE_SIZE,
   ensureSeeded,
   getMemberDetail,
   getSettings,
@@ -24,16 +25,20 @@ import {
 
 export default async function MemberDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ payments?: string }>;
 }) {
   await ensureSeeded();
   const { id } = await params;
-  const detail = await getMemberDetail(Number(id));
+  const requested = Math.floor(Number((await searchParams).payments));
+  const paymentLimit = requested > PAGE_SIZE ? requested : PAGE_SIZE;
+  const detail = await getMemberDetail(Number(id), paymentLimit);
   if (!detail) notFound();
   const settings = await getSettings();
   const plans = await listPlans(true);
-  const { member, subscriptions, payments } = detail;
+  const { member, subscriptions, payments, paymentCount } = detail;
 
   return (
     <div>
@@ -139,6 +144,16 @@ export default async function MemberDetailPage({
               </TableBody>
             </Table>
           )}
+          {paymentCount > payments.length ? (
+            <Link
+              href={`/members/${member.id}?payments=${paymentLimit + PAGE_SIZE}`}
+              prefetch={false}
+              scroll={false}
+              className="mt-3 inline-block text-sm font-medium hover:underline"
+            >
+              Show more ({paymentCount - payments.length} older)
+            </Link>
+          ) : null}
         </div>
       </div>
     </div>

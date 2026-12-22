@@ -10,19 +10,31 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
+import Link from "next/link";
+import { Pagination } from "@/components/pagination";
 import {
+  PAGE_SIZE,
   ensureSeeded,
   getSettings,
+  listLiveSubscriptions,
   listPlans,
-  listSubscriptions,
 } from "@/lib/queries";
 import { getActor, isOwnerRole } from "@/lib/permissions";
 
-export default async function PlansPage() {
+export default async function PlansPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string; page?: string }>;
+}) {
   await ensureSeeded();
+  const params = await searchParams;
+  const expiringOnly = params.filter === "expiring";
   const plans = await listPlans();
   const settings = await getSettings();
-  const subs = await listSubscriptions();
+  const { rows: subs, total, page } = await listLiveSubscriptions({
+    page: params.page,
+    expiringOnly,
+  });
   const actor = await getActor();
   const canEditCatalog = Boolean(actor && isOwnerRole(actor.role));
 
@@ -87,10 +99,19 @@ export default async function PlansPage() {
 
       <div className="border border-[var(--sc-border)] bg-white p-5">
         <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
-          Active & frozen subscriptions
+          {expiringOnly
+            ? "Ending in the next 7 days"
+            : "Active & frozen subscriptions"}
         </h2>
-        {subs.filter((s) => s.status === "active" || s.status === "frozen")
-          .length === 0 ? (
+        {expiringOnly ? (
+          <Link
+            href="/plans"
+            className="-mt-2 mb-3 inline-block text-sm font-medium hover:underline"
+          >
+            Show all active & frozen
+          </Link>
+        ) : null}
+        {subs.length === 0 ? (
           <p className="text-sm text-[var(--sc-subtle)]">
             No live subscriptions. Assign a plan from a member’s detail page.
           </p>
@@ -105,23 +126,28 @@ export default async function PlansPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {subs
-                .filter((s) => s.status === "active" || s.status === "frozen")
-                .map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.memberName}</TableCell>
-                    <TableCell>{s.planName}</TableCell>
-                    <TableCell>
-                      {s.startDate} → {s.endDate}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={s.status} />
-                    </TableCell>
-                  </TableRow>
-                ))}
+              {subs.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell className="font-medium">{s.memberName}</TableCell>
+                  <TableCell>{s.planName}</TableCell>
+                  <TableCell>
+                    {s.startDate} → {s.endDate}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={s.status} />
+                  </TableCell>
+                </TableRow>
+              ))}
             </TableBody>
           </Table>
         )}
+        <Pagination
+          pathname="/plans"
+          params={params}
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+        />
       </div>
     </div>
   );

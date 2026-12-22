@@ -161,6 +161,18 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "sale_items", column: "updated_at", ddl: "ALTER TABLE sale_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
 ];
 
+/** Runs after ALTERS: old databases have no `gym_id` until then. */
+const INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS members_gym_name ON members (gym_id, full_name);
+CREATE INDEX IF NOT EXISTS subs_gym_status_end ON subscriptions (gym_id, status, end_date);
+CREATE INDEX IF NOT EXISTS subs_member ON subscriptions (member_id, created_at);
+CREATE INDEX IF NOT EXISTS payments_gym_paid ON payments (gym_id, paid_at);
+CREATE INDEX IF NOT EXISTS payments_member ON payments (member_id, paid_at);
+CREATE INDEX IF NOT EXISTS sales_gym_sold ON sales (gym_id, sold_at);
+CREATE INDEX IF NOT EXISTS sale_items_sale ON sale_items (sale_id);
+CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (product_id);
+`;
+
 function columnNames(sqlite: Database.Database, table: string) {
   return (
     sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
@@ -186,6 +198,7 @@ export function migrateSqlite(sqlite: Database.Database) {
       sqlite.exec(alter.ddl);
     }
   }
+  sqlite.exec(INDEX_SQL);
 
   const now = new Date().toISOString();
   sqlite
@@ -239,3 +252,4 @@ export function migrateSqlite(sqlite: Database.Database) {
 
 export const MIGRATE_SQL = CREATE_SQL;
 export const MIGRATE_ALTERS = ALTERS;
+export const MIGRATE_INDEXES = INDEX_SQL;

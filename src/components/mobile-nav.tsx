@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   faBars,
@@ -16,6 +15,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { logoutAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
+import { NavLink } from "@/components/nav-link";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/submit-button";
 import {
@@ -100,7 +100,7 @@ export function MobileNav({
                   ? pathname === "/"
                   : pathname.startsWith(link.href);
               return (
-                <Link
+                <NavLink
                   key={link.href}
                   href={link.href}
                   onClick={() => setOpen(false)}
@@ -111,7 +111,7 @@ export function MobileNav({
                 >
                   <FaIcon icon={link.icon} className="size-3.5" />
                   {link.label}
-                </Link>
+                </NavLink>
               );
             })}
           </nav>

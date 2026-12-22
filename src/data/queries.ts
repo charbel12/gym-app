@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import { seedDatabase } from "@/db/seed";
 import {
@@ -54,24 +54,50 @@ export const getSettings = cache(async function getSettings() {
   return row ?? DEFAULT_SETTINGS;
 });
 
-export async function listMembers(search?: string) {
+export const PAGE_SIZE = 50;
+
+/** A 1-based page number within range, from an untrusted URL value. */
+export function clampPage(page: number | string | undefined, total: number) {
+  const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const n = Math.floor(Number(page));
+  return Number.isFinite(n) && n > 1 ? Math.min(n, last) : 1;
+}
+
+function likePattern(search: string) {
+  return `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+export async function listMembers(search?: string, page?: number | string) {
   const db = await getOperationalDb();
-  const gymId = currentGymId();
+  const term = search?.trim();
+  const pattern = term ? likePattern(term) : "";
+  const where = and(
+    eq(members.gymId, currentGymId()),
+    term
+      ? or(
+          sql`${members.fullName} like ${pattern} escape '\\'`,
+          sql`${members.email} like ${pattern} escape '\\'`,
+          sql`${members.phone} like ${pattern} escape '\\'`,
+        )
+      : undefined,
+  );
+  const total =
+    (
+      await qGet(
+        db.select({ c: sql<number>`count(*)` }).from(members).where(where),
+      )
+    )?.c ?? 0;
+  const current = clampPage(page, total);
   const rows = await qAll(
     db
       .select()
       .from(members)
-      .where(eq(members.gymId, gymId))
-      .orderBy(asc(members.fullName)),
+      .where(where)
+      .orderBy(asc(members.fullName), asc(members.id))
+      .limit(PAGE_SIZE)
+      .offset((current - 1) * PAGE_SIZE),
   );
-  if (!search?.trim()) return rows;
-  const q = search.trim().toLowerCase();
-  return rows.filter(
-    (m) =>
-      m.fullName.toLowerCase().includes(q) ||
-      m.email?.toLowerCase().includes(q) ||
-      m.phone?.toLowerCase().includes(q),
-  );
+  return { rows, total, page: current };
 }
 
 export async function getMember(id: number) {
@@ -84,16 +110,14 @@ export async function getMember(id: number) {
   );
 }
 
-export async function getMemberDetail(id: number) {
-  const member = await getMember(id);
-  if (!member) return null;
+export async function getMemberSubscriptions(memberIds: number[]) {
+  if (!memberIds.length) return [];
   const db = await getOperationalDb();
-  const gymId = currentGymId();
-
-  const subs = await qAll(
+  return qAll(
     db
       .select({
         id: subscriptions.id,
+        memberId: subscriptions.memberId,
         status: subscriptions.status,
         startDate: subscriptions.startDate,
         endDate: subscriptions.endDate,
@@ -105,20 +129,39 @@ export async function getMemberDetail(id: number) {
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
       .where(
-        and(eq(subscriptions.memberId, id), eq(subscriptions.gymId, gymId)),
+        and(
+          inArray(subscriptions.memberId, memberIds),
+          eq(subscriptions.gymId, currentGymId()),
+        ),
       )
       .orderBy(desc(subscriptions.createdAt)),
   );
+}
 
+export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
+  const member = await getMember(id);
+  if (!member) return null;
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+
+  const subs = await getMemberSubscriptions([id]);
+  const where = and(eq(payments.memberId, id), eq(payments.gymId, gymId));
+  const paymentCount =
+    (
+      await qGet(
+        db.select({ c: sql<number>`count(*)` }).from(payments).where(where),
+      )
+    )?.c ?? 0;
   const pays = await qAll(
     db
       .select()
       .from(payments)
-      .where(and(eq(payments.memberId, id), eq(payments.gymId, gymId)))
-      .orderBy(desc(payments.paidAt)),
+      .where(where)
+      .orderBy(desc(payments.paidAt), desc(payments.id))
+      .limit(paymentLimit),
   );
 
-  return { member, subscriptions: subs, payments: pays };
+  return { member, subscriptions: subs, payments: pays, paymentCount };
 }
 
 export async function listPlans(activeOnly = false) {
@@ -142,29 +185,53 @@ export async function listPlans(activeOnly = false) {
   );
 }
 
-export async function listSubscriptions() {
+/** Active and frozen subscriptions, or only those ending within 7 days. */
+export async function listLiveSubscriptions(
+  options: { page?: number | string; expiringOnly?: boolean } = {},
+) {
   const db = await getOperationalDb();
-  const gymId = currentGymId();
-  return qAll(
+  const where = and(
+    eq(subscriptions.gymId, currentGymId()),
+    options.expiringOnly
+      ? and(
+          eq(subscriptions.status, "active"),
+          gte(subscriptions.endDate, sqlToday()),
+          lte(subscriptions.endDate, sqlDateOffset(7)),
+        )
+      : inArray(subscriptions.status, ["active", "frozen"]),
+  );
+  const total =
+    (
+      await qGet(
+        db.select({ c: sql<number>`count(*)` }).from(subscriptions).where(where),
+      )
+    )?.c ?? 0;
+  const page = clampPage(options.page, total);
+  const rows = await qAll(
     db
       .select({
         id: subscriptions.id,
         status: subscriptions.status,
         startDate: subscriptions.startDate,
         endDate: subscriptions.endDate,
-        frozenAt: subscriptions.frozenAt,
         memberId: members.id,
         memberName: members.fullName,
-        planId: plans.id,
         planName: plans.name,
-        planPriceCents: plans.priceCents,
       })
       .from(subscriptions)
       .innerJoin(members, eq(subscriptions.memberId, members.id))
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
-      .where(eq(subscriptions.gymId, gymId))
-      .orderBy(desc(subscriptions.createdAt)),
+      .where(where)
+      .orderBy(
+        options.expiringOnly
+          ? asc(subscriptions.endDate)
+          : desc(subscriptions.createdAt),
+        desc(subscriptions.id),
+      )
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE),
   );
+  return { rows, total, page };
 }
 
 export async function listProducts() {
@@ -206,27 +273,36 @@ export async function getDashboard() {
       )
     )?.c ?? 0;
 
-  const activeSubs = await qAll(
+  const expiringWhere = and(
+    eq(subscriptions.gymId, gymId),
+    eq(subscriptions.status, "active"),
+    lte(subscriptions.endDate, in7),
+    gte(subscriptions.endDate, today),
+  );
+  const expiringCount =
+    (
+      await qGet(
+        db
+          .select({ c: sql<number>`count(*)` })
+          .from(subscriptions)
+          .where(expiringWhere),
+      )
+    )?.c ?? 0;
+  const expiring = await qAll(
     db
       .select({
         id: subscriptions.id,
         endDate: subscriptions.endDate,
+        memberId: members.id,
         memberName: members.fullName,
         planName: plans.name,
-        status: subscriptions.status,
       })
       .from(subscriptions)
       .innerJoin(members, eq(subscriptions.memberId, members.id))
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
-      .where(
-        and(
-          eq(subscriptions.gymId, gymId),
-          eq(subscriptions.status, "active"),
-          lte(subscriptions.endDate, in7),
-          gte(subscriptions.endDate, today),
-        ),
-      )
-      .orderBy(asc(subscriptions.endDate)),
+      .where(expiringWhere)
+      .orderBy(asc(subscriptions.endDate), asc(subscriptions.id))
+      .limit(10),
   );
 
   const membershipIncomeToday =
@@ -322,7 +398,8 @@ export async function getDashboard() {
 
   return {
     activeMembers,
-    expiring: activeSubs,
+    expiring,
+    expiringCount,
     todayIncome: membershipIncomeToday + retailIncomeToday,
     membershipIncomeToday,
     retailIncomeToday,
@@ -331,66 +408,78 @@ export async function getDashboard() {
   };
 }
 
-export async function getRevenue(from: string, to: string) {
+type LedgerRow = {
+  kind: "p" | "s";
+  id: number;
+  date: string;
+  amountCents: number;
+  method: string;
+  note: string | null;
+  memberName: string | null;
+};
+
+/** Totals cover the whole range; `entries` is one page of the ledger. */
+export async function getRevenue(
+  from: string,
+  to: string,
+  page?: number | string,
+) {
   const db = await getOperationalDb();
   const gymId = currentGymId();
   const toExclusive = addDaysIso(to, 1);
 
-  const membershipRows = (
-    await qAll(
-      db
-        .select({
-          id: payments.id,
-          amountCents: payments.amountCents,
-          paidAt: payments.paidAt,
-          note: payments.note,
-          memberName: members.fullName,
-          method: payments.method,
-        })
-        .from(payments)
-        .innerJoin(members, eq(payments.memberId, members.id))
-        .where(
-          and(
-            eq(payments.gymId, gymId),
-            gte(payments.paidAt, from),
-            sql`${payments.paidAt} < ${toExclusive}`,
-          ),
-        )
-        .orderBy(desc(payments.paidAt)),
-    )
-  ).map((r) => ({
-    id: `p-${r.id}`,
-    date: r.paidAt,
-    source: "Membership" as const,
-    description: `${r.memberName}${r.note ? ` · ${r.note}` : ""}`,
-    amountCents: r.amountCents,
-    method: r.method,
-  }));
-
-  const saleRows = await qAll(
-    db
-      .select({
-        id: sales.id,
-        totalCents: sales.totalCents,
-        soldAt: sales.soldAt,
-        note: sales.note,
-        method: sales.method,
-      })
-      .from(sales)
-      .where(
-        and(
-          eq(sales.gymId, gymId),
-          gte(sales.soldAt, from),
-          sql`${sales.soldAt} < ${toExclusive}`,
-        ),
-      )
-      .orderBy(desc(sales.soldAt)),
+  const paymentWhere = and(
+    eq(payments.gymId, gymId),
+    gte(payments.paidAt, from),
+    lt(payments.paidAt, toExclusive),
+  );
+  const saleWhere = and(
+    eq(sales.gymId, gymId),
+    gte(sales.soldAt, from),
+    lt(sales.soldAt, toExclusive),
   );
 
-  const saleIds = saleRows.map((r) => r.id);
+  const membership = await qGet(
+    db
+      .select({
+        total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
+        count: sql<number>`count(*)`,
+      })
+      .from(payments)
+      .where(paymentWhere),
+  );
+  const retail = await qGet(
+    db
+      .select({
+        total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
+        count: sql<number>`count(*)`,
+      })
+      .from(sales)
+      .where(saleWhere),
+  );
+  const count = (membership?.count ?? 0) + (retail?.count ?? 0);
+  const current = clampPage(page, count);
+
+  const ledger = (await db.all(sql`
+    SELECT 'p' AS kind, ${payments.id} AS id, ${payments.paidAt} AS date,
+      ${payments.amountCents} AS amountCents, ${payments.method} AS method,
+      ${payments.note} AS note, ${members.fullName} AS memberName
+    FROM ${payments}
+    INNER JOIN ${members} ON ${payments.memberId} = ${members.id}
+    WHERE ${paymentWhere}
+    UNION ALL
+    SELECT 's', ${sales.id}, ${sales.soldAt}, ${sales.totalCents},
+      ${sales.method}, ${sales.note}, NULL
+    FROM ${sales}
+    WHERE ${saleWhere}
+    ORDER BY date DESC, id DESC
+    LIMIT ${PAGE_SIZE} OFFSET ${(current - 1) * PAGE_SIZE}
+  `)) as LedgerRow[];
+
+  const saleIds = ledger.filter((r) => r.kind === "s").map((r) => r.id);
   const itemsBySale = new Map<number, string>();
   if (saleIds.length) {
-    const allItems = await qAll(
+    const items = await qAll(
       db
         .select({
           saleId: saleItems.saleId,
@@ -403,31 +492,32 @@ export async function getRevenue(from: string, to: string) {
           and(eq(saleItems.gymId, gymId), inArray(saleItems.saleId, saleIds)),
         ),
     );
-    for (const item of allItems) {
+    for (const item of items) {
       const prev = itemsBySale.get(item.saleId);
       const bit = `${item.name} ×${item.quantity}`;
       itemsBySale.set(item.saleId, prev ? `${prev}, ${bit}` : bit);
     }
   }
 
-  const retailRows = saleRows.map((r) => ({
-    id: `s-${r.id}`,
-    date: r.soldAt,
-    source: "Retail" as const,
-    description: itemsBySale.get(r.id) || r.note || "Retail sale",
-    amountCents: r.totalCents,
+  const entries = ledger.map((r) => ({
+    id: `${r.kind}-${r.id}`,
+    date: r.date,
+    source: r.kind === "p" ? ("Membership" as const) : ("Retail" as const),
+    description:
+      r.kind === "p"
+        ? `${r.memberName}${r.note ? ` · ${r.note}` : ""}`
+        : itemsBySale.get(r.id) || r.note || "Retail sale",
+    amountCents: r.amountCents,
     method: r.method,
   }));
 
-  const entries = [...membershipRows, ...retailRows].sort((a, b) =>
-    a.date < b.date ? 1 : -1,
-  );
-
-  const membershipTotal = membershipRows.reduce((s, r) => s + r.amountCents, 0);
-  const retailTotal = retailRows.reduce((s, r) => s + r.amountCents, 0);
+  const membershipTotal = membership?.total ?? 0;
+  const retailTotal = retail?.total ?? 0;
 
   return {
     entries,
+    count,
+    page: current,
     membershipTotal,
     retailTotal,
     total: membershipTotal + retailTotal,

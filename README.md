@@ -32,7 +32,7 @@ Local mode does not need Turso, a cloud URL, or a network.
 
 ## Cloud
 
-Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes.
+Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes. Pages never wait for the network: the desk syncs in the background after each write, every minute, and when the connection returns.
 
 1. In the desk app, choose **Cloud** (sidebar or Settings). You will be signed out.
 2. Sign in with a gym user. Default owner: `owner@springclub.local` / `forge-admin`.

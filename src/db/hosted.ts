@@ -2,7 +2,12 @@ import Database from "better-sqlite3";
 import { drizzle as drizzleSqlite } from "drizzle-orm/better-sqlite3";
 import { drizzle as drizzleLibsql } from "drizzle-orm/libsql";
 import fs from "node:fs";
-import { migrateSqlite, MIGRATE_ALTERS, MIGRATE_SQL } from "./migrate";
+import {
+  migrateSqlite,
+  MIGRATE_ALTERS,
+  MIGRATE_INDEXES,
+  MIGRATE_SQL,
+} from "./migrate";
 import { getDataDir, getHostedMockDbPath } from "./paths";
 import * as schema from "./schema";
 import type { LocalDb } from "./local";
@@ -45,16 +50,21 @@ type LibsqlClient = {
   executeMultiple?: (sql: string) => Promise<unknown>;
 };
 
-async function migrateLibsql(client: LibsqlClient) {
+async function executeScript(client: LibsqlClient, script: string) {
   if (client.executeMultiple) {
-    await client.executeMultiple(MIGRATE_SQL);
-  } else {
-    for (const stmt of MIGRATE_SQL.split(";")
-      .map((s) => s.trim())
-      .filter(Boolean)) {
-      await client.execute(stmt);
-    }
+    await client.executeMultiple(script);
+    return;
   }
+  for (const stmt of script
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean)) {
+    await client.execute(stmt);
+  }
+}
+
+async function migrateLibsql(client: LibsqlClient) {
+  await executeScript(client, MIGRATE_SQL);
 
   for (const alter of MIGRATE_ALTERS) {
     const info = await client.execute(`PRAGMA table_info(${alter.table})`);
@@ -67,6 +77,8 @@ async function migrateLibsql(client: LibsqlClient) {
       }
     }
   }
+
+  await executeScript(client, MIGRATE_INDEXES);
 
   const now = new Date().toISOString();
   await client.execute({

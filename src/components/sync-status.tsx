@@ -1,6 +1,9 @@
+"use client";
+
 import { syncNowAction } from "@/lib/actions";
 import type { SyncStatusView } from "@/data/sync";
 import { SubmitButton } from "@/components/submit-button";
+import { useSyncStatus } from "@/components/sync-store";
 
 const LABELS: Record<SyncStatusView["state"], string> = {
   local: "Local",
@@ -12,12 +15,13 @@ const LABELS: Record<SyncStatusView["state"], string> = {
 };
 
 export function SyncStatus({
-  status,
+  status: fromServer,
   compact = false,
 }: {
   status: SyncStatusView;
   compact?: boolean;
 }) {
+  const status = useSyncStatus(fromServer);
   if (status.mode === "local") return null;
 
   const tone =

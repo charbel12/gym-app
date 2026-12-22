@@ -45,7 +45,7 @@ export default async function DashboardPage() {
           },
           {
             label: "Expiring in 7 days",
-            value: String(data.expiring.length),
+            value: String(data.expiringCount),
             hint: "Needs renewal outreach",
             warn: true,
           },
@@ -100,7 +100,15 @@ export default async function DashboardPage() {
               <TableBody>
                 {data.expiring.map((row) => (
                   <TableRow key={row.id} className="transition-colors hover:bg-[#f7f7f7]">
-                    <TableCell className="font-medium">{row.memberName}</TableCell>
+                    <TableCell className="font-medium">
+                      <Link
+                        href={`/members/${row.memberId}`}
+                        prefetch={false}
+                        className="hover:underline"
+                      >
+                        {row.memberName}
+                      </Link>
+                    </TableCell>
                     <TableCell>{row.planName}</TableCell>
                     <TableCell>{row.endDate}</TableCell>
                     <TableCell>
@@ -111,6 +119,14 @@ export default async function DashboardPage() {
               </TableBody>
             </Table>
           )}
+          {data.expiringCount > data.expiring.length ? (
+            <Link
+              href="/plans?filter=expiring"
+              className="mt-3 inline-block text-sm font-medium hover:underline"
+            >
+              See all {data.expiringCount}
+            </Link>
+          ) : null}
         </div>
 
         <div className="min-w-0 border border-[var(--sc-border)] bg-white p-4">

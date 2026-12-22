@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   faBoxesStacked,
@@ -15,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
+import { NavLink } from "@/components/nav-link";
 import { SubmitButton } from "@/components/submit-button";
 import { CurrencySwitcher } from "@/components/currency-switcher";
 import { ModeSwitch } from "@/components/mode-switch";
@@ -66,10 +66,9 @@ export function AppSidebar({
           const active =
             href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
-            <Link
+            <NavLink
               key={href}
               href={href}
-              prefetch
               className={cn(
                 "sc-pressable flex items-center gap-2 rounded px-2.5 py-2 text-[13px] font-medium text-[#b3b3b3] hover:bg-[#141414] hover:text-white",
                 active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
@@ -77,7 +76,7 @@ export function AppSidebar({
             >
               <FaIcon icon={icon} className="size-3.5" />
               {label}
-            </Link>
+            </NavLink>
           );
         })}
       </nav>

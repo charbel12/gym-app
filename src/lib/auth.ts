@@ -228,6 +228,14 @@ export async function isAuthenticated() {
   return isLocalAuthenticated();
 }
 
+/** A fresh token for the desk to authenticate its sync requests. */
+export async function getSyncToken() {
+  const session = await getCloudSession();
+  if (!session) return null;
+  const { userId, gymId, email, role } = session;
+  return signCloudSession({ userId, gymId, email, role });
+}
+
 export async function requireCloudUser() {
   const session = await getCloudSession();
   if (!session) return null;

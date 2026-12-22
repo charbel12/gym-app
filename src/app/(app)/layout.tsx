@@ -2,12 +2,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { MobileNav } from "@/components/mobile-nav";
-import { RoutePending } from "@/components/route-pending";
+import { DeskSync } from "@/components/desk-sync";
 import { getAppMode } from "@/data/context";
-import { maybeSyncOnRequest } from "@/data/sync";
+import { getSyncStatus } from "@/data/sync";
 import { isHostedProcess } from "@/data/context";
-import { getCloudSession, isAuthenticated } from "@/lib/auth";
-import { signCloudSession } from "@/lib/auth";
+import { isAuthenticated } from "@/lib/auth";
 import { getActor, isOwnerRole } from "@/lib/permissions";
 import { ensureSeeded, getSettings } from "@/lib/queries";
 
@@ -23,16 +22,8 @@ export default async function AppLayout({
   await ensureSeeded();
   const settings = await getSettings();
   const mode = await getAppMode();
-  const session = await getCloudSession();
-  const token = session
-    ? signCloudSession({
-        userId: session.userId,
-        gymId: session.gymId,
-        email: session.email,
-        role: session.role,
-      })
-    : null;
-  const syncStatus = await maybeSyncOnRequest(token);
+  // Local state only: the network is never on the path of a page render.
+  const syncStatus = await getSyncStatus();
   const coaches = settings.coaches
     .split("|")
     .map((c) => c.trim())
@@ -56,6 +47,7 @@ export default async function AppLayout({
           />
         </div>
       </div>
+      {mode === "cloud" && !hosted ? <DeskSync status={syncStatus} /> : null}
       <MobileNav
         gymName={settings.gymName}
         coaches={coaches}
@@ -66,7 +58,7 @@ export default async function AppLayout({
         syncStatus={syncStatus}
       />
       <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5">
-        <RoutePending>{children}</RoutePending>
+        {children}
       </main>
     </div>
   );

@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import {
   clearSession,
   createCloudSession,
   createLocalSession,
-  getCloudSession,
+  getSyncToken,
   verifyCloudUser,
   verifyPassword,
 } from "@/lib/auth";
@@ -43,16 +44,12 @@ function revalidateAll() {
 async function afterMutation() {
   const mode = await getAppMode();
   if (mode === "cloud" && !isHostedProcess()) {
-    const session = await getCloudSession();
-    const token = session
-      ? (await import("@/lib/auth")).signCloudSession({
-          userId: session.userId,
-          gymId: session.gymId,
-          email: session.email,
-          role: session.role,
-        })
-      : null;
-    await runDeskSync(token);
+    // Read the session now; the response does not wait for the network. The
+    // outbox keeps the write if this run is lost.
+    const token = await getSyncToken();
+    after(async () => {
+      await runDeskSync(token);
+    });
   }
   revalidateAll();
 }
@@ -106,16 +103,7 @@ export async function setModeAction(formData: FormData) {
 export async function syncNowAction() {
   const actor = await requireActor();
   if ("error" in actor) return;
-  const session = await getCloudSession();
-  const token = session
-    ? (await import("@/lib/auth")).signCloudSession({
-        userId: session.userId,
-        gymId: session.gymId,
-        email: session.email,
-        role: session.role,
-      })
-    : null;
-  await runDeskSync(token);
+  await runDeskSync(await getSyncToken());
   revalidateAll();
 }
 
