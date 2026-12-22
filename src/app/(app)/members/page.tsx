@@ -22,7 +22,9 @@ import {
   getSettings,
   listMembers,
   listPlans,
+  getToday,
 } from "@/lib/queries";
+import { memberState, subscriptionState } from "@/lib/membership";
 
 export default async function MembersPage({
   searchParams,
@@ -36,6 +38,7 @@ export default async function MembersPage({
   );
   const subs = await getMemberSubscriptions(members.map((m) => m.id));
   const settings = await getSettings();
+  const today = await getToday();
   const plans = await listPlans(true);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   // The selected member may be on another page or outside the search.
@@ -103,11 +106,11 @@ export default async function MembersPage({
               </TableHeader>
               <TableBody>
                 {members.map((m) => {
-                  const sub = subs.find(
-                    (s) =>
-                      s.memberId === m.id &&
-                      (s.status === "active" || s.status === "frozen"),
-                  );
+                  const own = subs.filter((s) => s.memberId === m.id);
+                  const sub = own.find((s) => {
+                    const state = subscriptionState(s, today);
+                    return state === "active" || state === "frozen";
+                  });
                   const active = m.id === selectedId;
                   const href = `/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}${page > 1 ? `&page=${page}` : ""}`;
                   return (
@@ -131,7 +134,7 @@ export default async function MembersPage({
                       </TableCell>
                       <TableCell>{sub?.planName ?? "—"}</TableCell>
                       <TableCell>
-                        <StatusBadge status={m.status} />
+                        <StatusBadge status={memberState(m, own, today)} />
                       </TableCell>
                       <TableCell>{sub?.endDate ?? "—"}</TableCell>
                     </TableRow>
@@ -160,7 +163,7 @@ export default async function MembersPage({
               <div className="mt-4 space-y-3 text-sm">
                 <div>
                   <p className="text-xs text-[var(--sc-subtle)]">Status</p>
-                  <StatusBadge status={selected.status} />
+                  <StatusBadge status={memberState(selected, selectedSubs, today)} />
                 </div>
                 <div>
                   <p className="text-xs text-[var(--sc-subtle)]">Notes</p>
@@ -182,7 +185,7 @@ export default async function MembersPage({
                           <span>
                             {s.planName} · ends {s.endDate}
                           </span>
-                          <StatusBadge status={s.status} />
+                          <StatusBadge status={subscriptionState(s, today)} />
                         </li>
                       ))}
                     </ul>

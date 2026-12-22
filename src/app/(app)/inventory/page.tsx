@@ -70,7 +70,15 @@ export default async function InventoryPage() {
                       {formatMoney(p.priceCents, settings)}
                     </TableCell>
                     <TableCell>
-                      <StatusBadge status={low ? "low" : "ok"} />
+                      <StatusBadge
+                        status={
+                          p.quantityOnHand < 0
+                            ? "check stock"
+                            : low
+                              ? "low"
+                              : "ok"
+                        }
+                      />
                     </TableCell>
                     <TableCell>
                       <InventoryForms mode="adjust" product={p} />

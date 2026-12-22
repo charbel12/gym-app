@@ -159,3 +159,5 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 - Sell (POS): cart checkout that decrements stock and posts retail revenue
 - Revenue: date-range ledger for memberships + retail
 - Settings: Local only / Cloud, gym id, sync status, password change, and (for owners) desk users
+
+Dates follow the gym's clock (`settings.timezone`, default `Asia/Beirut`). A subscription is valid through its end date and then shows as expired. Frozen days are returned on unfreeze or renewal. Stock is the sum of its movements, so sales made on two devices both count; if that leaves it below zero the inventory page shows "Check stock".

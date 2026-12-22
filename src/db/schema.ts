@@ -37,6 +37,8 @@ export const settings = sqliteTable("settings", {
   currency: text("currency").notNull().default("USD"),
   /** How many LBP equal 1 USD (display conversion; amounts stored as USD cents). */
   usdToLbpRate: integer("usd_to_lbp_rate").notNull().default(89500),
+  /** The gym's calendar day follows this IANA zone. */
+  timezone: text("timezone").notNull().default("Asia/Beirut"),
   coaches: text("coaches")
     .notNull()
     .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),

@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { addDays, formatISO, subDays } from "date-fns";
+import { addDays, subDays } from "date-fns";
+import { gymDate } from "../lib/dates";
 import { hashPassword } from "../lib/password";
 import { getOperationalDb } from "./index";
 import {
@@ -17,11 +18,11 @@ import {
 } from "./schema";
 
 function iso(d: Date) {
-  return formatISO(d, { representation: "complete" });
+  return d.toISOString();
 }
 
 function day(d: Date) {
-  return formatISO(d, { representation: "date" });
+  return gymDate(d);
 }
 
 export async function seedDatabase() {

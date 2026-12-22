@@ -35,3 +35,29 @@ describe("migrateSqlite on an old database", () => {
     sqlite.close();
   });
 });
+
+describe("migrating older data", () => {
+  it("converts offsets to UTC and records opening stock, once", () => {
+    const sqlite = new Database(":memory:");
+    migrateSqlite(sqlite);
+    sqlite.exec(`
+      INSERT INTO products (id, name, sku, price_cents, quantity_on_hand, created_at, updated_at)
+        VALUES (3, 'Water', 'W', 100, 12, '2026-01-01T10:00:00+02:00', '2026-01-01T10:00:00+02:00');
+      INSERT INTO stock_moves (id, product_id, delta, reason, created_at, updated_at)
+        VALUES (1, 3, -2, 'Sale', '2026-01-02T00:30:00+02:00', '2026-01-02T00:30:00+02:00');
+      UPDATE sync_state SET pull_cursor = '2026-01-02T00:30:00+02:00';
+    `);
+    migrateSqlite(sqlite);
+    migrateSqlite(sqlite);
+    expect(
+      sqlite.prepare("SELECT created_at FROM stock_moves WHERE id = 1").get(),
+    ).toEqual({ created_at: "2026-01-01T22:30:00.000Z" });
+    expect(
+      sqlite.prepare("SELECT sum(delta) AS total, count(*) AS n FROM stock_moves").get(),
+    ).toEqual({ total: 12, n: 2 });
+    expect(sqlite.prepare("SELECT pull_cursor FROM sync_state").get()).toEqual({
+      pull_cursor: null,
+    });
+    sqlite.close();
+  });
+});

@@ -1,22 +1,25 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { AppDb } from "@/db";
 import { getLocalDb } from "@/db/local";
 import { syncOutbox, syncState } from "@/db/schema";
 import { currentGymId, isDeskCloud } from "./context";
 import { withoutDeviceFields } from "./device-fields";
 import { qAll, qGet, qRun } from "./exec";
+import { withTransaction } from "./transaction";
 
 function nowIso() {
   return new Date().toISOString();
 }
 
+/** Call inside the transaction that wrote the row, with its handle. */
 export async function enqueueOutbox(
+  db: AppDb,
   entity: string,
   entityId: number,
   payload: unknown,
   op: "upsert" | "delete" = "upsert",
 ) {
   if (!(await isDeskCloud())) return;
-  const db = getLocalDb();
   const gymId = currentGymId();
   await qRun(
     db.insert(syncOutbox).values({
@@ -67,31 +70,28 @@ export async function listOutbox() {
 
 export async function clearOutboxIds(ids: number[]) {
   if (!ids.length) return;
-  const db = getLocalDb();
-  for (const id of ids) {
+  await withTransaction(async (db) => {
     await qRun(
       db
         .delete(syncOutbox)
-        .where(and(eq(syncOutbox.id, id), eq(syncOutbox.gymId, currentGymId()))),
+        .where(
+          and(
+            inArray(syncOutbox.id, ids),
+            eq(syncOutbox.gymId, currentGymId()),
+          ),
+        ),
     );
-  }
+  }, getLocalDb());
 }
 
 export async function markOutboxError(ids: number[], message: string) {
-  const db = getLocalDb();
-  for (const id of ids) {
-    const row = await qGet(
-      db.select().from(syncOutbox).where(eq(syncOutbox.id, id)),
-    );
-    if (!row) continue;
+  if (!ids.length) return;
+  await withTransaction(async (db) => {
     await qRun(
       db
         .update(syncOutbox)
-        .set({
-          attempts: row.attempts + 1,
-          lastError: message,
-        })
-        .where(eq(syncOutbox.id, id)),
+        .set({ attempts: sql`${syncOutbox.attempts} + 1`, lastError: message })
+        .where(inArray(syncOutbox.id, ids)),
     );
-  }
+  }, getLocalDb());
 }

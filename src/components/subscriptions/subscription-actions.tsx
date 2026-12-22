@@ -38,24 +38,33 @@ export function SubscriptionActions({
   plans,
   subscriptionId,
   frozen,
+  expired,
+  hasValidPlan,
 }: {
   mode: "assign" | "manage";
   memberId?: number;
   plans?: Plan[];
   subscriptionId?: number;
   frozen?: boolean;
+  /** Renewing is still offered; freezing an ended subscription is not. */
+  expired?: boolean;
+  hasValidPlan?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (mode === "manage" && subscriptionId) {
+    const failed = (result: unknown) => {
+      const problem = (result as { error?: string } | undefined)?.error;
+      setError(problem ?? null);
+    };
     return (
       <div className="flex flex-wrap gap-2">
         <form
           action={(fd) => {
             startTransition(async () => {
-              await renewSubscriptionAction(fd);
+              failed(await renewSubscriptionAction(fd));
             });
           }}
         >
@@ -71,10 +80,11 @@ export function SubscriptionActions({
             {pending ? "Renewing…" : "Renew"}
           </Button>
         </form>
+        {expired ? null : (
         <form
           action={(fd) => {
             startTransition(async () => {
-              await freezeSubscriptionAction(fd);
+              failed(await freezeSubscriptionAction(fd));
             });
           }}
         >
@@ -95,6 +105,12 @@ export function SubscriptionActions({
             {pending ? "Updating…" : frozen ? "Unfreeze" : "Freeze"}
           </Button>
         </form>
+        )}
+        {error ? (
+          <p role="alert" className="w-full text-sm text-red-600">
+            {error}
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -131,6 +147,12 @@ export function SubscriptionActions({
           }}
         >
           <input type="hidden" name="memberId" value={memberId} />
+          {hasValidPlan ? (
+            <p className="rounded-lg bg-[#fff3bf] p-2 text-sm">
+              This member already has a plan that is still valid. Assigning
+              another one charges them again.
+            </p>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="planId">Plan</Label>
             <select

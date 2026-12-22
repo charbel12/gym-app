@@ -14,6 +14,5 @@ export {
   listPlans,
   listProducts,
   listUsers,
-  sqlDaysAgo,
-  sqlToday,
+  getToday,
 } from "@/data/queries";

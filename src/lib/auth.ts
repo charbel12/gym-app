@@ -12,6 +12,7 @@ import {
 } from "@/data/context";
 import { newRowId } from "@/data/ids";
 import { qGet, qRun } from "@/data/exec";
+import { withTransaction } from "@/data/transaction";
 import {
   checkPassword,
   hashPassword,
@@ -79,20 +80,21 @@ export async function verifyPassword(password: string) {
 }
 
 async function storeAdminHash(passwordHash: string, versionStep: number) {
-  const db = await getOperationalDb();
   const row = await readSettingsRow();
   if (!row) throw new Error("Settings are missing");
-  await qRun(
-    db
-      .update(settings)
-      .set({
-        adminPasswordHash: passwordHash,
-        sessionVersion: row.sessionVersion + versionStep,
-        // Only a real change is newer than what sync may hold.
-        ...(versionStep ? { updatedAt: new Date().toISOString() } : {}),
-      })
-      .where(eq(settings.id, row.id)),
-  );
+  await withTransaction(async (db) => {
+    await qRun(
+      db
+        .update(settings)
+        .set({
+          adminPasswordHash: passwordHash,
+          sessionVersion: row.sessionVersion + versionStep,
+          // Only a real change is newer than what sync may hold.
+          ...(versionStep ? { updatedAt: new Date().toISOString() } : {}),
+        })
+        .where(eq(settings.id, row.id)),
+    );
+  });
 }
 
 /** A new password ends every local session. */
@@ -200,17 +202,20 @@ async function ensureHostedOwner(db: AppDb) {
   if (accounts.some((u) => u.email !== OLD_DEFAULT_OWNER.email)) return;
   if (accounts.some((u) => u.email === email)) return;
   const ts = new Date().toISOString();
-  await qRun(
-    db.insert(users).values({
-      id: newRowId(),
-      gymId: currentGymId(),
-      email,
-      passwordHash: await hashPassword(password),
-      role: "owner",
-      createdAt: ts,
-      updatedAt: ts,
-    }),
-  );
+  const passwordHash = await hashPassword(password);
+  await withTransaction(async (tx) => {
+    await qRun(
+      tx.insert(users).values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        email,
+        passwordHash,
+        role: "owner",
+        createdAt: ts,
+        updatedAt: ts,
+      }),
+    );
+  }, db);
 }
 
 /** Spend the same time on an unknown email as on a wrong password. */
@@ -242,12 +247,14 @@ async function checkUser(db: AppDb, email: string, password: string) {
   if (!result.ok) return null;
   if (result.needsRehash) {
     user.passwordHash = await hashPassword(password);
-    await qRun(
-      db
-        .update(users)
-        .set({ passwordHash: user.passwordHash })
-        .where(eq(users.id, user.id)),
-    );
+    await withTransaction(async (tx) => {
+      await qRun(
+        tx
+          .update(users)
+          .set({ passwordHash: user.passwordHash })
+          .where(eq(users.id, user.id)),
+      );
+    }, db);
   }
   return user;
 }
@@ -288,7 +295,6 @@ type ServerUser = Pick<
 
 /** Keep a copy of a server account so this PC can sign it in offline. */
 async function cacheServerUser(user: ServerUser, password: string) {
-  const db = await getOperationalDb();
   const row = {
     id: user.id,
     gymId: user.gymId,
@@ -300,14 +306,16 @@ async function cacheServerUser(user: ServerUser, password: string) {
     passwordHash: await hashPassword(password),
     localLoginAt: new Date().toISOString(),
   };
-  const existing = await qGet(
-    db.select().from(users).where(eq(users.email, user.email)),
-  );
-  if (existing) {
-    await qRun(db.update(users).set(row).where(eq(users.id, existing.id)));
-  } else {
-    await qRun(db.insert(users).values(row));
-  }
+  await withTransaction(async (db) => {
+    const existing = await qGet(
+      db.select().from(users).where(eq(users.email, user.email)),
+    );
+    if (existing) {
+      await qRun(db.update(users).set(row).where(eq(users.id, existing.id)));
+    } else {
+      await qRun(db.insert(users).values(row));
+    }
+  });
 }
 
 export type DeskSignIn =

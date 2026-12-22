@@ -9,6 +9,8 @@ const styles: Record<string, string> = {
   expired: "bg-[var(--sc-black)] text-white border-transparent",
   cancelled: "bg-[#f0f0f0] text-[var(--sc-subtle)] border-transparent",
   expiring: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
+  none: "bg-[#f0f0f0] text-[var(--sc-subtle)] border-transparent",
+  "check stock": "bg-[var(--sc-black)] text-white border-transparent",
   low: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
   ok: "bg-[var(--sc-yellow)] text-[var(--sc-black)] border-transparent",
 };
@@ -30,7 +32,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {status}
+      {key === "none" ? "No plan" : status}
     </Badge>
   );
 }

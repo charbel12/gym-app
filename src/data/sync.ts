@@ -24,11 +24,15 @@ import {
   isDeskCloud,
 } from "./context";
 import { withoutDeviceFields } from "./device-fields";
+import { recalculateStock } from "./stock";
+import { withTransaction } from "./transaction";
+import { toUtc } from "@/db/timestamps";
 import type { Rejection } from "./sync-policy";
 import { UNUSABLE_PASSWORD } from "@/lib/password";
 import { qAll, qGet, qRun } from "./exec";
 import {
   clearOutboxIds,
+  enqueueOutbox,
   listOutbox,
   markOutboxError,
   pendingOutboxCount,
@@ -183,35 +187,49 @@ export async function applyChanges(
   /** Set when pulling into a desk, whose users follow the server's. */
   { adoptUsers = false } = {},
 ) {
-  let changed = 0;
-  for (const raw of changes) {
-    const change = bindChangeToGym(raw, gymId);
-    if (change.op === "delete") {
-      const table = tableFor(change.entity);
-      if (!table) continue;
-      const existing = await qGet(
-        db.select().from(table).where(eq(table.id, change.entityId)),
-      );
-      if (existing) {
-        const existingGym = payloadGymId(
-          change.entity,
-          existing as Record<string, unknown>,
-          change.entityId,
-        );
-        if (existingGym && existingGym !== gymId) {
-          throw new Error(`Sync change is outside gym ${gymId}`);
-        }
+  return withTransaction(async (tx) => {
+    let changed = 0;
+    const stockTouched = new Set<number>();
+    for (const raw of changes) {
+      const change = bindChangeToGym(raw, gymId);
+      if (change.entity === "products") stockTouched.add(change.entityId);
+      if (change.entity === "stock_moves" && change.payload.productId) {
+        stockTouched.add(Number(change.payload.productId));
       }
-      await qRun(db.delete(table).where(eq(table.id, change.entityId)));
-      if (existing) changed++;
-      continue;
+      if (change.op === "delete") {
+        const table = tableFor(change.entity);
+        if (!table) continue;
+        const existing = await qGet(
+          tx.select().from(table).where(eq(table.id, change.entityId)),
+        );
+        if (existing) {
+          const existingGym = payloadGymId(
+            change.entity,
+            existing as Record<string, unknown>,
+            change.entityId,
+          );
+          if (existingGym && existingGym !== gymId) {
+            throw new Error(`Sync change is outside gym ${gymId}`);
+          }
+        }
+        await qRun(tx.delete(table).where(eq(table.id, change.entityId)));
+        if (existing) changed++;
+        continue;
+      }
+      const payload = withoutDeviceFields(change.entity, change.payload);
+      // An older desk may still send local time with an offset.
+      for (const key of Object.keys(payload)) {
+        if (key.endsWith("At")) payload[key] = toUtc(payload[key]);
+      }
+      // Stock is worked out from the movements, never taken from another copy.
+      if (change.entity === "products") delete payload.quantityOnHand;
+      if (await upsertRow(tx, change.entity, payload, gymId, adoptUsers)) {
+        changed++;
+      }
     }
-    const payload = withoutDeviceFields(change.entity, change.payload);
-    if (await upsertRow(db, change.entity, payload, gymId, adoptUsers)) {
-      changed++;
-    }
-  }
-  return changed;
+    await recalculateStock(tx, [...stockTouched]);
+    return changed;
+  }, db);
 }
 
 /** What may leave the server: no device settings and no password hashes. */
@@ -309,22 +327,22 @@ async function remoteSync(
 }
 
 export async function snapshotLocalToOutbox() {
-  const db = getLocalDb();
   const gymId = currentGymId();
-  const { enqueueOutbox } = await import("./outbox");
-  for (const entity of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
-    // Accounts of a gym with a server are made there, never copied up to it.
-    if (entity === "users" && cloudServerUrl()) continue;
-    const table = TABLES[entity];
-    const rows = await qAll(
-      entity === "gyms"
-        ? db.select().from(gyms).where(eq(gyms.id, gymId))
-        : db.select().from(table).where(eq((table as typeof members).gymId, gymId)),
-    );
-    for (const row of rows as { id: number }[]) {
-      await enqueueOutbox(entity, row.id, row);
+  await withTransaction(async (db) => {
+    for (const entity of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
+      // Accounts of a gym with a server are made there, never copied up to it.
+      if (entity === "users" && cloudServerUrl()) continue;
+      const table = TABLES[entity];
+      const rows = await qAll(
+        entity === "gyms"
+          ? db.select().from(gyms).where(eq(gyms.id, gymId))
+          : db.select().from(table).where(eq((table as typeof members).gymId, gymId)),
+      );
+      for (const row of rows as { id: number }[]) {
+        await enqueueOutbox(db, entity, row.id, row);
+      }
     }
-  }
+  }, getLocalDb());
 }
 
 async function writeSyncState(
@@ -336,27 +354,28 @@ async function writeSyncState(
     hostedKind: "turso" | "mock";
   }>,
 ) {
-  const db = getLocalDb();
   const gymId = currentGymId();
-  const existing = await qGet(
-    db.select().from(syncState).where(eq(syncState.gymId, gymId)),
-  );
-  if (existing) {
-    await qRun(
-      db.update(syncState).set(patch).where(eq(syncState.gymId, gymId)),
+  await withTransaction(async (db) => {
+    const existing = await qGet(
+      db.select().from(syncState).where(eq(syncState.gymId, gymId)),
     );
-  } else {
-    await qRun(
-      db.insert(syncState).values({
-        gymId,
-        status: patch.status ?? "idle",
-        hostedKind: patch.hostedKind ?? getHostedKind(),
-        pullCursor: patch.pullCursor ?? null,
-        lastSyncAt: patch.lastSyncAt ?? null,
-        lastError: patch.lastError ?? null,
-      }),
-    );
-  }
+    if (existing) {
+      await qRun(
+        db.update(syncState).set(patch).where(eq(syncState.gymId, gymId)),
+      );
+    } else {
+      await qRun(
+        db.insert(syncState).values({
+          gymId,
+          status: patch.status ?? "idle",
+          hostedKind: patch.hostedKind ?? getHostedKind(),
+          pullCursor: patch.pullCursor ?? null,
+          lastSyncAt: patch.lastSyncAt ?? null,
+          lastError: patch.lastError ?? null,
+        }),
+      );
+    }
+  }, getLocalDb());
 }
 
 function rejectionMessage(rejected: Rejection[] | undefined) {

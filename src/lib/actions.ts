@@ -242,10 +242,11 @@ export async function updatePlanAction(formData: FormData) {
 export async function togglePlanAction(formData: FormData) {
   const owner = await requireOwner();
   if ("error" in owner) return owner;
-  await togglePlan(
+  const result = await togglePlan(
     Number(formData.get("id")),
     String(formData.get("active")) === "true",
   );
+  if ("error" in result) return result;
   await afterMutation();
 }
 
@@ -294,7 +295,8 @@ export async function createProductAction(formData: FormData) {
     sku: String(formData.get("sku") || ""),
     price: String(formData.get("price") || "0"),
     quantity: Number(formData.get("quantity") || 0),
-    lowStockThreshold: Number(formData.get("lowStockThreshold") || 5),
+    // An empty field means the usual 5; a typed 0 stays 0.
+    lowStockThreshold: Number(formData.get("lowStockThreshold") || "5"),
   });
   if ("error" in result && result.error) return result;
   await afterMutation();

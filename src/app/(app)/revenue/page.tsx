@@ -11,14 +11,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { addDays, isDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { Pagination } from "@/components/pagination";
 import {
   PAGE_SIZE,
   getRevenue,
   getSettings,
-  sqlDaysAgo,
-  sqlToday,
+  getToday,
 } from "@/lib/queries";
 
 export default async function RevenuePage({
@@ -27,10 +27,9 @@ export default async function RevenuePage({
   searchParams: Promise<{ from?: string; to?: string; page?: string }>;
 }) {
   const params = await searchParams;
-  const today = sqlToday();
-  const defaultFrom = sqlDaysAgo(30);
-  const from = params.from || defaultFrom;
-  const to = params.to || today;
+  const today = await getToday();
+  const from = isDate(params.from) ? params.from : addDays(today, -30);
+  const to = isDate(params.to) ? params.to : today;
   const settings = await getSettings();
   const revenue = await getRevenue(from, to, params.page);
 
@@ -109,7 +108,7 @@ export default async function RevenuePage({
             <TableBody>
               {revenue.entries.map((e) => (
                 <TableRow key={e.id} className="transition-colors hover:bg-[#f7f7f7]">
-                  <TableCell>{e.date.slice(0, 10)}</TableCell>
+                  <TableCell>{e.date}</TableCell>
                   <TableCell>
                     <span
                       className={

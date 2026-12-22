@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
   members,
@@ -13,26 +13,15 @@ import {
   users,
 } from "@/db/schema";
 import { currentGymId, readSettingsRow } from "./context";
+import {
+  DEFAULT_TIMEZONE,
+  addDays,
+  gymDate,
+  gymDayRange,
+  gymToday,
+} from "@/lib/dates";
+import type { SubscriptionState } from "@/lib/membership";
 import { qAll, qGet } from "./exec";
-
-function addDaysIso(base: string, days: number) {
-  const d = new Date(`${base}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Calendar date (UTC). Avoids depending on a specific SQLite driver. */
-export function sqlToday() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export function sqlDaysAgo(days: number) {
-  return addDaysIso(sqlToday(), -Math.abs(days));
-}
-
-function sqlDateOffset(days: number) {
-  return addDaysIso(sqlToday(), days);
-}
 
 const DEFAULT_SETTINGS = {
   id: 0,
@@ -40,6 +29,8 @@ const DEFAULT_SETTINGS = {
   gymName: "Spring Club",
   currency: "USD",
   usdToLbpRate: 89500,
+  timezone: DEFAULT_TIMEZONE,
+  sessionVersion: 0,
   coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
   adminPasswordHash: null as string | null,
   mode: "local" as const,
@@ -62,6 +53,24 @@ export function clampPage(page: number | string | undefined, total: number) {
 
 function likePattern(search: string) {
   return `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/** Today on the gym's calendar. */
+export async function getToday() {
+  return gymToday((await getSettings()).timezone);
+}
+
+/** SQL for the same rule as `subscriptionState`. */
+export function stateCondition(state: SubscriptionState, today: string) {
+  if (state === "frozen" || state === "cancelled") {
+    return eq(subscriptions.status, state);
+  }
+  return and(
+    notInArray(subscriptions.status, ["frozen", "cancelled"]),
+    state === "active"
+      ? gte(subscriptions.endDate, today)
+      : lt(subscriptions.endDate, today),
+  );
 }
 
 export async function listMembers(search?: string, page?: number | string) {
@@ -187,15 +196,18 @@ export async function listLiveSubscriptions(
   options: { page?: number | string; expiringOnly?: boolean } = {},
 ) {
   const db = await getOperationalDb();
+  const today = await getToday();
   const where = and(
     eq(subscriptions.gymId, currentGymId()),
     options.expiringOnly
       ? and(
-          eq(subscriptions.status, "active"),
-          gte(subscriptions.endDate, sqlToday()),
-          lte(subscriptions.endDate, sqlDateOffset(7)),
+          stateCondition("active", today),
+          lte(subscriptions.endDate, addDays(today, 7)),
         )
-      : inArray(subscriptions.status, ["active", "frozen"]),
+      : or(
+          stateCondition("active", today),
+          stateCondition("frozen", today),
+        ),
   );
   const total =
     (
@@ -256,25 +268,28 @@ export async function listAllProducts() {
 export async function getDashboard() {
   const db = await getOperationalDb();
   const gymId = currentGymId();
-  const today = sqlToday();
-  const in7 = sqlDateOffset(7);
-  const from7 = sqlDateOffset(-6);
+  const { timezone } = await getSettings();
+  const today = gymToday(timezone);
+  const { start, end } = gymDayRange(today, timezone);
+  const weekStart = gymDayRange(addDays(today, -6), timezone).start;
+  const activeToday = and(
+    eq(subscriptions.gymId, gymId),
+    stateCondition("active", today),
+  );
 
   const activeMembers =
     (
       await qGet(
         db
-          .select({ c: sql<number>`count(*)` })
-          .from(members)
-          .where(and(eq(members.status, "active"), eq(members.gymId, gymId))),
+          .select({ c: sql<number>`count(distinct ${subscriptions.memberId})` })
+          .from(subscriptions)
+          .where(activeToday),
       )
     )?.c ?? 0;
 
   const expiringWhere = and(
-    eq(subscriptions.gymId, gymId),
-    eq(subscriptions.status, "active"),
-    lte(subscriptions.endDate, in7),
-    gte(subscriptions.endDate, today),
+    activeToday,
+    lte(subscriptions.endDate, addDays(today, 7)),
   );
   const expiringCount =
     (
@@ -302,37 +317,6 @@ export async function getDashboard() {
       .limit(10),
   );
 
-  const membershipIncomeToday =
-    (
-      await qGet(
-        db
-          .select({
-            total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
-          })
-          .from(payments)
-          .where(
-            and(
-              eq(payments.gymId, gymId),
-              sql`date(${payments.paidAt}) = ${today}`,
-            ),
-          ),
-      )
-    )?.total ?? 0;
-
-  const retailIncomeToday =
-    (
-      await qGet(
-        db
-          .select({
-            total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
-          })
-          .from(sales)
-          .where(
-            and(eq(sales.gymId, gymId), sql`date(${sales.soldAt}) = ${today}`),
-          ),
-      )
-    )?.total ?? 0;
-
   const lowStock = await qAll(
     db
       .select()
@@ -346,51 +330,48 @@ export async function getDashboard() {
       ),
   );
 
-  const membershipByDay = new Map(
-    (
-      await qAll(
-        db
-          .select({
-            day: sql<string>`date(${payments.paidAt})`,
-            total: sql<number>`coalesce(sum(${payments.amountCents}), 0)`,
-          })
-          .from(payments)
-          .where(
-            and(
-              eq(payments.gymId, gymId),
-              sql`date(${payments.paidAt}) >= ${from7}`,
-            ),
-          )
-          .groupBy(sql`date(${payments.paidAt})`),
-      )
-    ).map((r) => [r.day, r.total] as const),
+  // The last seven gym days, grouped here because SQL only knows UTC days.
+  const paid = await qAll(
+    db
+      .select({ at: payments.paidAt, cents: payments.amountCents })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.gymId, gymId),
+          gte(payments.paidAt, weekStart),
+          lt(payments.paidAt, end),
+        ),
+      ),
   );
-
-  const retailByDay = new Map(
-    (
-      await qAll(
-        db
-          .select({
-            day: sql<string>`date(${sales.soldAt})`,
-            total: sql<number>`coalesce(sum(${sales.totalCents}), 0)`,
-          })
-          .from(sales)
-          .where(
-            and(eq(sales.gymId, gymId), sql`date(${sales.soldAt}) >= ${from7}`),
-          )
-          .groupBy(sql`date(${sales.soldAt})`),
-      )
-    ).map((r) => [r.day, r.total] as const),
+  const sold = await qAll(
+    db
+      .select({ at: sales.soldAt, cents: sales.totalCents })
+      .from(sales)
+      .where(
+        and(
+          eq(sales.gymId, gymId),
+          gte(sales.soldAt, weekStart),
+          lt(sales.soldAt, end),
+        ),
+      ),
   );
-
-  const days: { date: string; membership: number; retail: number }[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const key = sqlDateOffset(-i);
-    days.push({
-      date: key,
-      membership: membershipByDay.get(key) ?? 0,
-      retail: retailByDay.get(key) ?? 0,
-    });
+  const days = Array.from({ length: 7 }, (_, i) => ({
+    date: addDays(today, i - 6),
+    membership: 0,
+    retail: 0,
+  }));
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  let membershipIncomeToday = 0;
+  let retailIncomeToday = 0;
+  for (const row of paid) {
+    const day = byDate.get(gymDate(row.at, timezone));
+    if (day) day.membership += row.cents;
+    if (row.at >= start) membershipIncomeToday += row.cents;
+  }
+  for (const row of sold) {
+    const day = byDate.get(gymDate(row.at, timezone));
+    if (day) day.retail += row.cents;
+    if (row.at >= start) retailIncomeToday += row.cents;
   }
 
   return {
@@ -423,17 +404,19 @@ export async function getRevenue(
 ) {
   const db = await getOperationalDb();
   const gymId = currentGymId();
-  const toExclusive = addDaysIso(to, 1);
+  const { timezone } = await getSettings();
+  const start = gymDayRange(from, timezone).start;
+  const end = gymDayRange(to, timezone).end;
 
   const paymentWhere = and(
     eq(payments.gymId, gymId),
-    gte(payments.paidAt, from),
-    lt(payments.paidAt, toExclusive),
+    gte(payments.paidAt, start),
+    lt(payments.paidAt, end),
   );
   const saleWhere = and(
     eq(sales.gymId, gymId),
-    gte(sales.soldAt, from),
-    lt(sales.soldAt, toExclusive),
+    gte(sales.soldAt, start),
+    lt(sales.soldAt, end),
   );
 
   const membership = await qGet(
@@ -498,7 +481,7 @@ export async function getRevenue(
 
   const entries = ledger.map((r) => ({
     id: `${r.kind}-${r.id}`,
-    date: r.date,
+    date: gymDate(r.date, timezone),
     source: r.kind === "p" ? ("Membership" as const) : ("Retail" as const),
     description:
       r.kind === "p"

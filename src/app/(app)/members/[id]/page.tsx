@@ -20,7 +20,10 @@ import {
   getMemberDetail,
   getSettings,
   listPlans,
+  getToday,
 } from "@/lib/queries";
+import { gymDate } from "@/lib/dates";
+import { memberState, subscriptionState } from "@/lib/membership";
 
 export default async function MemberDetailPage({
   params,
@@ -35,6 +38,7 @@ export default async function MemberDetailPage({
   const detail = await getMemberDetail(Number(id), paymentLimit);
   if (!detail) notFound();
   const settings = await getSettings();
+  const today = await getToday();
   const plans = await listPlans(true);
   const { member, subscriptions, payments, paymentCount } = detail;
 
@@ -60,7 +64,7 @@ export default async function MemberDetailPage({
       />
 
       <div className="mb-4 flex items-center gap-2">
-        <StatusBadge status={member.status} />
+        <StatusBadge status={memberState(member, subscriptions, today)} />
         {member.notes ? (
           <span className="text-sm text-[var(--sc-subtle)]">{member.notes}</span>
         ) : null}
@@ -76,6 +80,9 @@ export default async function MemberDetailPage({
               mode="assign"
               memberId={member.id}
               plans={plans}
+              hasValidPlan={subscriptions.some(
+                (s) => subscriptionState(s, today) === "active",
+              )}
             />
           </div>
           {subscriptions.length === 0 ? (
@@ -97,14 +104,15 @@ export default async function MemberDetailPage({
                         {formatMoney(s.planPriceCents, settings)}
                       </p>
                     </div>
-                    <StatusBadge status={s.status} />
+                    <StatusBadge status={subscriptionState(s, today)} />
                   </div>
-                  {(s.status === "active" || s.status === "frozen") && (
+                  {subscriptionState(s, today) !== "cancelled" && (
                     <div className="mt-3">
                       <SubscriptionActions
                         mode="manage"
                         subscriptionId={s.id}
                         frozen={s.status === "frozen"}
+                        expired={subscriptionState(s, today) === "expired"}
                       />
                     </div>
                   )}
@@ -132,7 +140,7 @@ export default async function MemberDetailPage({
               <TableBody>
                 {payments.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell>{p.paidAt.slice(0, 10)}</TableCell>
+                    <TableCell>{gymDate(p.paidAt, settings.timezone)}</TableCell>
                     <TableCell>{p.note || p.method}</TableCell>
                     <TableCell className="text-right font-medium">
                       {formatMoney(p.amountCents, settings)}

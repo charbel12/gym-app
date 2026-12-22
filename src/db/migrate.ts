@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { HAS_OFFSET, TIMESTAMP_COLUMNS, toUtc } from "./timestamps";
 
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS gyms (
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS settings (
   gym_name TEXT NOT NULL DEFAULT 'Spring Club',
   currency TEXT NOT NULL DEFAULT 'USD',
   usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Beirut',
   coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat',
   admin_password_hash TEXT,
   session_version INTEGER NOT NULL DEFAULT 0,
@@ -165,6 +167,7 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "settings", column: "session_version", ddl: "ALTER TABLE settings ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0" },
   { table: "users", column: "session_version", ddl: "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0" },
   { table: "users", column: "local_login_at", ddl: "ALTER TABLE users ADD COLUMN local_login_at TEXT" },
+  { table: "settings", column: "timezone", ddl: "ALTER TABLE settings ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Asia/Beirut'" },
 ];
 
 /**
@@ -175,6 +178,19 @@ const BASE_ROWS_SQL = `
 INSERT INTO settings (gym_id, updated_at)
 SELECT 1, '1970-01-01T00:00:00.000Z'
 WHERE NOT EXISTS (SELECT 1 FROM settings)
+`;
+
+/**
+ * One "Opening balance" movement per product for stock that has no history.
+ * The id comes from the product, so desk and server create the same row.
+ */
+const OPENING_STOCK_SQL = `
+INSERT OR IGNORE INTO stock_moves (id, gym_id, product_id, delta, reason, created_at, updated_at)
+SELECT 562949953421312 + p.id, p.gym_id, p.id,
+  p.quantity_on_hand - coalesce((SELECT sum(delta) FROM stock_moves m WHERE m.product_id = p.id), 0),
+  'Opening balance', p.created_at, p.created_at
+FROM products p
+WHERE p.quantity_on_hand <> coalesce((SELECT sum(delta) FROM stock_moves m WHERE m.product_id = p.id), 0)
 `;
 
 /** Runs after ALTERS: old databases have no `gym_id` until then. */
@@ -202,6 +218,24 @@ function tableExists(sqlite: Database.Database, table: string) {
     )
     .get(table) as { name: string } | undefined;
   return Boolean(row);
+}
+
+/** Convert offset timestamps; the instant stays the same, so it can repeat. */
+function normaliseTimestamps(sqlite: Database.Database) {
+  let converted = 0;
+  for (const [table, columns] of Object.entries(TIMESTAMP_COLUMNS)) {
+    for (const column of columns) {
+      const rows = sqlite
+        .prepare(`SELECT id, ${column} AS value FROM ${table} WHERE ${column} GLOB ?`)
+        .all(HAS_OFFSET) as { id: number; value: string }[];
+      if (!rows.length) continue;
+      const update = sqlite.prepare(`UPDATE ${table} SET ${column} = ? WHERE id = ?`);
+      for (const row of rows) update.run(toUtc(row.value), row.id);
+      converted += rows.length;
+    }
+  }
+  // Cursors are compared as text, so start over after a change of format.
+  if (converted) sqlite.exec("UPDATE sync_state SET pull_cursor = NULL");
 }
 
 export function migrateSqlite(sqlite: Database.Database) {
@@ -255,6 +289,10 @@ export function migrateSqlite(sqlite: Database.Database) {
   `);
 
   sqlite.exec(BASE_ROWS_SQL);
+  sqlite.transaction(() => {
+    normaliseTimestamps(sqlite);
+    sqlite.exec(OPENING_STOCK_SQL);
+  })();
 
   const sync = sqlite
     .prepare("SELECT id FROM sync_state WHERE gym_id = 1")
@@ -272,3 +310,4 @@ export const MIGRATE_SQL = CREATE_SQL;
 export const MIGRATE_ALTERS = ALTERS;
 export const MIGRATE_INDEXES = INDEX_SQL;
 export const MIGRATE_BASE_ROWS = BASE_ROWS_SQL;
+export const MIGRATE_OPENING_STOCK = OPENING_STOCK_SQL;

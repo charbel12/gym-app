@@ -7,10 +7,12 @@ import {
   MIGRATE_ALTERS,
   MIGRATE_BASE_ROWS,
   MIGRATE_INDEXES,
+  MIGRATE_OPENING_STOCK,
   MIGRATE_SQL,
 } from "./migrate";
 import { getDataDir, getHostedMockDbPath } from "./paths";
 import * as schema from "./schema";
+import { HAS_OFFSET, TIMESTAMP_COLUMNS, toUtc } from "./timestamps";
 import type { LocalDb } from "./local";
 
 export type HostedKind = "turso" | "mock";
@@ -64,6 +66,26 @@ async function executeScript(client: LibsqlClient, script: string) {
   }
 }
 
+async function normaliseTimestamps(client: LibsqlClient) {
+  let converted = 0;
+  for (const [table, columns] of Object.entries(TIMESTAMP_COLUMNS)) {
+    for (const column of columns) {
+      const found = await client.execute({
+        sql: `SELECT id, ${column} AS value FROM ${table} WHERE ${column} GLOB ?`,
+        args: [HAS_OFFSET],
+      });
+      for (const row of found.rows) {
+        await client.execute({
+          sql: `UPDATE ${table} SET ${column} = ? WHERE id = ?`,
+          args: [toUtc(row.value), row.id],
+        });
+        converted++;
+      }
+    }
+  }
+  if (converted) await client.execute("UPDATE sync_state SET pull_cursor = NULL");
+}
+
 async function migrateLibsql(client: LibsqlClient) {
   await executeScript(client, MIGRATE_SQL);
 
@@ -87,6 +109,8 @@ async function migrateLibsql(client: LibsqlClient) {
     args: [now],
   });
   await client.execute(MIGRATE_BASE_ROWS);
+  await normaliseTimestamps(client);
+  await client.execute(MIGRATE_OPENING_STOCK);
   await client.execute(
     `INSERT INTO sync_state (gym_id, status, hosted_kind)
      SELECT 1, 'idle', 'turso'

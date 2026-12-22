@@ -26,7 +26,7 @@ describe("members and subscriptions", () => {
   it("createMember with a plan creates one subscription and one payment", async () => {
     const plan = await makePlan("Monthly");
     const result = await m.createMember({ fullName: "Maya", planId: plan.id });
-    const detail = await q.getMemberDetail(result.memberId!);
+    const detail = await q.getMemberDetail(("memberId" in result ? result.memberId : 0));
     expect(detail!.subscriptions).toHaveLength(1);
     expect(detail!.payments).toHaveLength(1);
     expect(detail!.payments[0].amountCents).toBe(7900);
@@ -34,10 +34,11 @@ describe("members and subscriptions", () => {
 
   it("renewing early extends from the current end date", async () => {
     const plan = await makePlan("Renewable");
-    const { memberId } = await m.createMember({ fullName: "Omar", planId: plan.id });
-    const before = (await q.getMemberDetail(memberId!))!.subscriptions[0];
+    const created = await m.createMember({ fullName: "Omar", planId: plan.id });
+    const memberId = "memberId" in created ? created.memberId : 0;
+    const before = (await q.getMemberDetail(memberId))!.subscriptions[0];
     await m.renewSubscription({ subscriptionId: before.id });
-    const after = (await q.getMemberDetail(memberId!))!.subscriptions[0];
+    const after = (await q.getMemberDetail(memberId))!.subscriptions[0];
     const days =
       (Date.parse(after.endDate) - Date.parse(before.endDate)) / 86_400_000;
     expect(days).toBe(30);
@@ -53,7 +54,7 @@ describe("sales", () => {
     expect(result).toMatchObject({ ok: true });
     const after = (await q.listAllProducts()).find((p) => p.id === product.id)!;
     expect(after.quantityOnHand).toBe(7);
-    const today = q.sqlToday();
+    const today = await q.getToday();
     const revenue = await q.getRevenue(today, today);
     expect(revenue.retailTotal).toBe(1050);
   });

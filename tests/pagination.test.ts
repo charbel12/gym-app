@@ -57,7 +57,7 @@ describe("revenue pages", () => {
       await m.createMember({ fullName: `Payer ${i}`, planId: plan.id });
       await m.completeSale({ items: [{ productId: product.id, quantity: 1 }] });
     }
-    const today = q.sqlToday();
+    const today = await q.getToday();
     const one = await q.getRevenue(today, today, 1);
     const two = await q.getRevenue(today, today, 2);
     expect(one.count).toBe(60);

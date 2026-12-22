@@ -174,12 +174,11 @@ export function MemberForms({
               <select
                 id="status"
                 name="status"
-                defaultValue={member?.status}
+                defaultValue={member?.status === "paused" ? "paused" : "active"}
                 className="h-10 w-full rounded-lg border border-[var(--sc-border)] bg-white px-3 text-sm"
               >
                 <option value="active">Active</option>
                 <option value="paused">Paused</option>
-                <option value="expired">Expired</option>
               </select>
             </div>
           )}
