@@ -17,6 +17,7 @@ import {
   subscriptions,
   syncLog,
   syncRejections,
+  checkIns,
   dayClosings,
   cashExchanges,
   auditLog,
@@ -46,6 +47,7 @@ export async function seedDatabase() {
   await db.delete(syncRejections).run();
   // An empty log is rebuilt from the new rows when the server next starts.
   await db.delete(syncLog).run();
+  await db.delete(checkIns).run();
   await db.delete(dayClosings).run();
   await db.delete(cashExchanges).run();
   await db.delete(auditLog).run();

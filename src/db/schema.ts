@@ -67,6 +67,8 @@ export const members = sqliteTable("members", {
     .default(1)
     .references(() => gyms.id),
   fullName: text("full_name").notNull(),
+  /** On the member's card. Not the row id, which could be guessed. */
+  checkInCode: text("check_in_code"),
   email: text("email"),
   phone: text("phone"),
   notes: text("notes"),
@@ -107,6 +109,8 @@ export const subscriptions = sqliteTable("subscriptions", {
   planId: integer("plan_id")
     .notNull()
     .references(() => plans.id),
+  /** Class credits bought; null means unlimited. */
+  creditsTotal: integer("credits_total"),
   status: text("status", {
     enum: ["active", "frozen", "expired", "cancelled"],
   })
@@ -368,6 +372,25 @@ export const cashExchanges = sqliteTable("cash_exchanges", {
   updatedAt: text("updated_at").notNull().default(""),
 });
 
+export const checkIns = sqliteTable("check_ins", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id),
+  subscriptionId: integer("subscription_id"),
+  result: text("result", { enum: ["allowed", "override"] }).notNull(),
+  reason: text("reason"),
+  creditUsed: integer("credit_used", { mode: "boolean" }).notNull(),
+  createdBy: text("created_by").notNull(),
+  checkedInAt: text("checked_in_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
 export const syncOutbox = sqliteTable("sync_outbox", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymId: integer("gym_id")
@@ -420,6 +443,7 @@ export const BUSINESS_TABLES = [
   "audit_log",
   "day_closings",
   "cash_exchanges",
+  "check_ins",
   "users",
 ] as const;
 

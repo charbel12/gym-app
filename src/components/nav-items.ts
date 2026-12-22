@@ -6,6 +6,7 @@ import {
   faCreditCard,
   faGaugeHigh,
   faGear,
+  faQrcode,
   faReceipt,
   faUsers,
   faWallet,
@@ -16,6 +17,7 @@ export const NAV_GROUPS = [
     label: "Front desk",
     links: [
       { href: "/", label: "Dashboard", icon: faGaugeHigh },
+      { href: "/check-in", label: "Check-in", icon: faQrcode },
       { href: "/members", label: "Members", icon: faUsers },
       { href: "/sell", label: "Sell", icon: faCartShopping },
       { href: "/renewals", label: "Renewals", icon: faBell },

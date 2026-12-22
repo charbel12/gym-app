@@ -28,6 +28,7 @@ import {
   auditLog,
   dayClosings,
   cashExchanges,
+  checkIns,
 } from "@/db/schema";
 import {
   cloudServerUrl,
@@ -97,6 +98,7 @@ export const TABLES = {
   audit_log: auditLog,
   day_closings: dayClosings,
   cash_exchanges: cashExchanges,
+  check_ins: checkIns,
 } as const;
 
 function tableFor(entity: string) {

@@ -31,3 +31,4 @@ Add unrelated problems here, with the file and a short description.
 - A refund the server rejects stays on the desk that made it (listed under Settings) and its stock movement is kept; correcting it is manual.
 - A day's closing id is its date alone, so a second gym in the same database would collide; include the gym id before there is a second gym.
 - Receipts print through the browser's print window; direct receipt-printer support is not built.
+- Check-in by camera and member self-service are not built.

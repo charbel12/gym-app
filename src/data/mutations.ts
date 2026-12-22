@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getOperationalDb, type AppDb } from "@/db";
 import {
+  checkIns,
   cashExchanges,
   dayClosings,
   charges,
@@ -21,6 +22,8 @@ import {
 } from "@/db/schema";
 import { audit, LOCAL_ACTOR, type AuditActor } from "./audit";
 import { cashDay } from "./cash";
+import { findForCheckIn, judgeEntry, recentCheckIn } from "./check-in";
+import { newCheckInCode } from "@/lib/check-in-code";
 import { currentGymId, readSettingsRow } from "./context";
 import { qAll, qGet, qRun } from "./exec";
 import { enqueueOutbox } from "./outbox";
@@ -360,6 +363,7 @@ async function startSubscription(
       gymId,
       memberId,
       planId: plan.id,
+      creditsTotal: plan.classCredits,
       status: "active",
       startDate,
       endDate: addDays(startDate, plan.durationDays),
@@ -433,6 +437,7 @@ export async function createMember(input: {
         id: newRowId(),
         gymId: currentGymId(),
         fullName,
+        checkInCode: newCheckInCode(),
         email: input.email || null,
         phone: input.phone || null,
         notes: input.notes || null,
@@ -599,6 +604,10 @@ export async function renewSubscription(
         .update(subscriptions)
         .set({
           status: "active",
+          creditsTotal:
+            sub.creditsTotal === null
+              ? null
+              : sub.creditsTotal + (plan.classCredits ?? 0),
           endDate: renewalEnd(sub, plan.durationDays, now),
           frozenAt: null,
           updatedAt: nowIso(),
@@ -1520,6 +1529,162 @@ export async function noteActivity(
 ) {
   return mutate(async (db) => {
     await audit(db, actor, action, "system", 0, summary);
+    return { ok: true as const };
+  });
+}
+
+export type CheckInResult = {
+  tone: "green" | "amber" | "red" | "repeat";
+  title: string;
+  memberId: number;
+  name: string;
+  notes: string[];
+  renew: {
+    subscriptionId: number;
+    planName: string;
+    priceCents: number;
+    newEndDate: string;
+  } | null;
+};
+
+/**
+ * One scan or typed entry. `memberId` skips the search, after the desk picked
+ * from several names. A reason lets staff admit someone who would be refused.
+ */
+export async function checkIn(
+  input: { value?: string; memberId?: number; reason?: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const now = await today();
+  return mutate(async (db) => {
+    const value = input.value?.trim() ?? "";
+    let member: typeof members.$inferSelect;
+    if (input.memberId) {
+      member = await requireMember(db, input.memberId);
+    } else {
+      if (value.length < 2) throw new UserError("Scan a card or type a name");
+      const found = await findForCheckIn(db, value);
+      if (!found.length) throw new UserError("No member matches that");
+      if (found.length > 1) {
+        return {
+          ok: true as const,
+          choices: found.map((m) => ({
+            id: m.id,
+            name: m.fullName,
+            phone: m.phone,
+          })),
+        };
+      }
+      member = found[0];
+    }
+
+    const entry = await judgeEntry(db, member, now);
+    const owes = await balanceOf(db, member.id);
+    const reason = input.reason?.trim().slice(0, 200) || null;
+    const notes: string[] = [];
+    const who = { memberId: member.id, name: member.fullName };
+    if (owes > 0) notes.push(`Owes ${formatMoney(owes)}`);
+
+    if (await recentCheckIn(db, member.id, Date.now())) {
+      return {
+        ok: true as const,
+        result: {
+          ...who,
+          tone: "repeat",
+          title: "Already checked in",
+          notes,
+          renew: null,
+        } satisfies CheckInResult,
+      };
+    }
+    if (entry.refusal && !reason) {
+      return {
+        ok: true as const,
+        result: {
+          ...who,
+          tone: "red",
+          title: entry.refusal,
+          notes,
+          renew: entry.renew,
+        } satisfies CheckInResult,
+      };
+    }
+
+    const creditUsed = !entry.refusal && entry.creditsLeft !== null;
+    const ts = nowIso();
+    const row = await db
+      .insert(checkIns)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        memberId: member.id,
+        subscriptionId: entry.subscription?.id ?? null,
+        result: entry.refusal ? "override" : "allowed",
+        reason: entry.refusal ? reason : null,
+        creditUsed,
+        createdBy: actor.email,
+        checkedInAt: ts,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "check_ins", row);
+    if (entry.refusal) {
+      // Ordinary entries are their own record; an exception is also logged.
+      await audit(db, actor, "checkin.override", "members", member.id, `Let ${member.fullName} in although ${entry.refusal.toLowerCase()}: ${reason}`);
+      notes.unshift(`${entry.refusal}, let in: ${reason}`);
+      return {
+        ok: true as const,
+        result: {
+          ...who,
+          tone: "amber",
+          title: "Welcome",
+          notes,
+          renew: null,
+        } satisfies CheckInResult,
+      };
+    }
+
+    const expiring = entry.daysLeft !== null && entry.daysLeft <= 3;
+    if (expiring) {
+      notes.unshift(
+        entry.daysLeft === 0
+          ? "Expires today"
+          : `Expires in ${entry.daysLeft} day${entry.daysLeft === 1 ? "" : "s"}`,
+      );
+    }
+    if (entry.creditsLeft !== null) {
+      notes.push(`Classes left: ${entry.creditsLeft - 1}`);
+    }
+    return {
+      ok: true as const,
+      result: {
+        ...who,
+        tone: expiring || owes > 0 ? "amber" : "green",
+        title: "Welcome",
+        notes,
+        renew: expiring ? entry.renew : null,
+      } satisfies CheckInResult,
+    };
+  });
+}
+
+/** A new code for a lost card; the old one stops working at once. */
+export async function replaceCheckInCode(
+  memberId: number,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    const member = await requireMember(db, memberId);
+    await qRun(
+      db
+        .update(members)
+        .set({ checkInCode: newCheckInCode(), updatedAt: nowIso() })
+        .where(eq(members.id, member.id)),
+    );
+    await afterWrite(db, "members", await requireMember(db, member.id));
+    await audit(db, actor, "member.code", "members", member.id, `New card code for ${member.fullName}`);
     return { ok: true as const };
   });
 }

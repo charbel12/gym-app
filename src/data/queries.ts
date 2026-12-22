@@ -2,6 +2,7 @@ import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
+  checkIns,
   dayClosings,
   auditLog,
   charges,
@@ -20,6 +21,7 @@ import {
   users,
 } from "@/db/schema";
 import { cashDay } from "./cash";
+import { creditsUsed } from "./credits";
 import { currentGymId, readSettingsRow } from "./context";
 import {
   DEFAULT_TIMEZONE,
@@ -232,6 +234,7 @@ export async function getMemberSubscriptions(memberIds: number[]) {
         planPriceCents: plans.priceCents,
         planDurationDays: plans.durationDays,
         planId: plans.id,
+        creditsTotal: subscriptions.creditsTotal,
       })
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
@@ -1282,4 +1285,83 @@ export async function getReceipt(type: "sale" | "payment", id: number) {
     currency: sale.tenderedCurrency,
     rate: sale.usdToLbpRate,
   };
+}
+
+export async function getVisits(memberId: number) {
+  const db = await getOperationalDb();
+  const { timezone } = await getSettings();
+  const month = `${(await getToday()).slice(0, 7)}-01`;
+  const mine = eq(checkIns.memberId, memberId);
+  const count = await qGet(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(checkIns)
+      .where(
+        and(mine, gte(checkIns.checkedInAt, gymDayRange(month, timezone).start)),
+      ),
+  );
+  const recent = await qAll(
+    db
+      .select()
+      .from(checkIns)
+      .where(mine)
+      .orderBy(desc(checkIns.checkedInAt))
+      .limit(8),
+  );
+  return { thisMonth: count?.n ?? 0, recent };
+}
+
+/** Today's count and the busiest hours of the gym's last 30 days. */
+export async function getCheckInStats() {
+  const db = await getOperationalDb();
+  const { timezone } = await getSettings();
+  const today = await getToday();
+  const since = (day: string) =>
+    and(
+      eq(checkIns.gymId, currentGymId()),
+      gte(checkIns.checkedInAt, gymDayRange(day, timezone).start),
+    );
+  // Counted by UTC quarter hour, so that only a few hundred times need turning
+  // into local hours, including zones offset by 30 or 45 minutes.
+  const slot = sql<string>`substr(${checkIns.checkedInAt}, 1, 14) || printf('%02d', (cast(substr(${checkIns.checkedInAt}, 15, 2) as integer) / 15) * 15)`;
+  const rows = await qAll(
+    db
+      .select({ slot, n: sql<number>`count(*)` })
+      .from(checkIns)
+      .where(since(addDays(today, -29)))
+      .groupBy(slot),
+  );
+  const todays = await qGet(
+    db.select({ n: sql<number>`count(*)` }).from(checkIns).where(since(today)),
+  );
+  const hour = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    timeZone: timezone,
+  });
+  const byHour = new Map<string, number>();
+  for (const row of rows) {
+    const key = hour.format(new Date(`${row.slot}:00Z`));
+    byHour.set(key, (byHour.get(key) ?? 0) + row.n);
+  }
+  return {
+    today: todays?.n ?? 0,
+    busiest: [...byHour]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .sort((a, b) => a[0].localeCompare(b[0])),
+  };
+}
+
+export async function getCreditsLeft(
+  subs: { id: number; creditsTotal: number | null }[],
+) {
+  const db = await getOperationalDb();
+  const limited = subs.filter((s) => s.creditsTotal !== null);
+  const used = await creditsUsed(
+    db,
+    limited.map((s) => s.id),
+  );
+  return new Map(
+    limited.map((s) => [s.id, s.creditsTotal! - (used.get(s.id) ?? 0)]),
+  );
 }

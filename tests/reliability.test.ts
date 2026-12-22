@@ -147,6 +147,7 @@ function shared(db: Db) {
     expenses: query("SELECT * FROM expenses ORDER BY id"),
     closings: query("SELECT * FROM day_closings ORDER BY id"),
     exchanges: query("SELECT * FROM cash_exchanges ORDER BY id"),
+    visits: query("SELECT * FROM check_ins ORDER BY id"),
     reminders: query("SELECT * FROM reminders ORDER BY id"),
   };
 }
@@ -394,6 +395,19 @@ describe("closing a day on two desks", () => {
     expect(shared(server).closings).toHaveLength(1);
     expect(shared(desks.a.db).closings).toEqual(shared(server).closings);
     expect(shared(desks.b.db).closings).toEqual(shared(server).closings);
+  });
+});
+
+describe("check-in on a desk", () => {
+  it("works offline and reaches the server and the other desk later", async () => {
+    onDesk("a");
+    const added = await m.createMember({ fullName: "Offline Visitor" });
+    if (!("memberId" in added)) throw new Error(added.error);
+    await m.checkIn({ memberId: added.memberId, reason: "Trial day" });
+    await syncDesk("a");
+    await syncDesk("b");
+    expect(shared(server).visits).toHaveLength(1);
+    expect(shared(desks.b.db).visits).toEqual(shared(server).visits);
   });
 });
 

@@ -30,6 +30,8 @@ import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
   addExpense,
   adjustStock,
+  checkIn,
+  replaceCheckInCode,
   noteActivity,
   closeDay,
   exchangeCash,
@@ -684,4 +686,31 @@ export async function confirmRestoreAction(formData: FormData) {
   }
   revalidatePath("/settings/backups");
   return { ok: true };
+}
+
+export async function checkInAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await checkIn(
+    {
+      value: String(formData.get("value") || ""),
+      memberId: Number(formData.get("memberId")) || undefined,
+      reason: String(formData.get("reason") || ""),
+    },
+    who(actor),
+  );
+  if ("result" in result) await afterMutation();
+  return result;
+}
+
+export async function replaceCodeAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await replaceCheckInCode(
+    Number(formData.get("memberId")),
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
 }

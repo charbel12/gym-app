@@ -55,6 +55,7 @@ const DESK_UPSERT = new Set([
   "audit_log",
   "day_closings",
   "cash_exchanges",
+  "check_ins",
 ]);
 const DESK_SETTINGS = ["currency", "usdToLbpRate", "updatedAt"];
 
@@ -280,7 +281,7 @@ async function judge(
       if (existing) return { skip: true };
       const problem = await judgeRefund(db, entity, payload, desk);
       if (problem) return { reject: problem };
-    } else if (entity === "cash_exchanges") {
+    } else if (entity === "cash_exchanges" || entity === "check_ins") {
       if (existing) return { skip: true };
     } else if (entity === "day_closings" && desk && existing) {
       // The first count of a day stands until an owner reopens it.
@@ -288,6 +289,9 @@ async function judge(
       if (!existing.reopenedAt) {
         return { reject: "This day was already closed" };
       }
+    } else if (entity === "members") {
+      // A device that does not know the card code must not erase it.
+      payload.checkInCode ||= existing?.checkInCode ?? null;
     } else if (existing && amount) {
       if (amount in payload && payload[amount] !== existing[amount]) {
         return { reject: "Amounts already recorded cannot be changed" };

@@ -7,7 +7,12 @@ import { StatusBadge } from "@/components/status-badge";
 import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { daysLeftLabel, renewalEnd } from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
-import { getDashboard, getSettings, getTotalOwed } from "@/lib/queries";
+import {
+  getCheckInStats,
+  getDashboard,
+  getSettings,
+  getTotalOwed,
+} from "@/lib/queries";
 import { daysSinceBackup } from "@/data/backup";
 import { isHostedProcess } from "@/data/context";
 import { getActor, isOwnerRole } from "@/lib/permissions";
@@ -16,6 +21,7 @@ export default async function DashboardPage() {
   const settings = await getSettings();
   const actor = await getActor();
   const age = daysSinceBackup();
+  const visits = await getCheckInStats();
   // Never backed up is normal on the first page of a new install.
   const backupLate =
     !isHostedProcess() &&
@@ -53,8 +59,13 @@ export default async function DashboardPage() {
         </p>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Active members" value={data.activeMembers} />
+        <StatCard
+          label="Check-ins today"
+          value={visits.today}
+          href="/check-in"
+        />
         <StatCard
           label="Today’s income"
           value={formatMoney(data.todayIncome, settings)}
@@ -157,6 +168,28 @@ export default async function DashboardPage() {
                         />
                       </span>
                     </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Busiest hours, last 30 days">
+            {visits.busiest.length === 0 ? (
+              <p className="text-sm text-subtle">No check-ins yet.</p>
+            ) : (
+              <ul className="space-y-2 text-sm tabular-nums">
+                {visits.busiest.map(([hour, count]) => (
+                  <li key={hour} className="flex items-center gap-2">
+                    <span className="w-12">{hour}:00</span>
+                    <span className="h-3 flex-1">
+                      <span
+                        className="block h-full rounded-e bg-brand"
+                        style={{
+                          width: `${(count / Math.max(...visits.busiest.map((b) => b[1]))) * 100}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="w-10 text-end">{count}</span>
                   </li>
                 ))}
               </ul>

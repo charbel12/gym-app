@@ -13,7 +13,12 @@ import { root } from "./standalone-assets.mjs";
 
 const PASSWORD = "bench-password";
 const RUNS = 6;
-const COUNTS = { members: 2000, subscriptions: 6000, sales: 8000 };
+const COUNTS = {
+  members: 2000,
+  subscriptions: 6000,
+  sales: 8000,
+  checkIns: 100_000,
+};
 const DAY = 86_400_000;
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "spring-club-bench-"));
@@ -121,6 +126,21 @@ function populate() {
         updated_at: at,
       });
     }
+    for (let id = 1; id <= COUNTS.checkIns; id++) {
+      const at = iso(1 + ((id * 7) % 7200) / 10);
+      const memberId = (id % COUNTS.members) + 1;
+      insert("check_ins", {
+        id,
+        member_id: memberId,
+        subscription_id: memberId,
+        result: "allowed",
+        credit_used: id % 3 === 0 ? 1 : 0,
+        created_by: "bench",
+        checked_in_at: at,
+        created_at: at,
+        updated_at: at,
+      });
+    }
   })();
   sqlite.close();
 }
@@ -192,6 +212,23 @@ async function time(base, pathname, cookie) {
   return { ms: performance.now() - started, bytes: Buffer.byteLength(text) };
 }
 
+/** The work behind one scan, called directly rather than through a page. */
+async function timeCheckIn() {
+  process.env.SPRING_CLUB_DATA_DIR = dataDir;
+  const { checkIn } = await import("../src/data/mutations.ts");
+  const times = [];
+  for (let memberId = 100; memberId < 140; memberId++) {
+    const started = performance.now();
+    const answer = await checkIn({ memberId, reason: "bench" });
+    if (!("result" in answer)) throw new Error(JSON.stringify(answer));
+    times.push(performance.now() - started);
+  }
+  times.sort((a, b) => a - b);
+  console.log(
+    `One check-in: median ${times[20].toFixed(1)} ms, slowest ${times.at(-1).toFixed(1)} ms`,
+  );
+}
+
 let server;
 try {
   populate();
@@ -224,6 +261,7 @@ try {
     "/revenue",
     "/inventory",
     "/sell",
+    "/check-in",
     "/settings",
   ];
   const rows = [];
@@ -242,6 +280,7 @@ try {
     });
   }
   console.table(rows);
+  await timeCheckIn();
 } finally {
   if (server && server.exitCode === null) {
     const exited = new Promise((resolve) => server.once("exit", resolve));

@@ -5,13 +5,14 @@ import {
   DEFAULT_COUNTRY_CODE,
   DEFAULT_REMINDER_TEMPLATE,
 } from "../lib/reminder";
+import { CODE_ALPHABET, CODE_LENGTH } from "../lib/check-in-code";
 
 /**
  * Stored in the database. Raise it with every new table, column or data
  * migration: it triggers a backup first, and stops an older app from
  * restoring a newer file.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS gyms (
@@ -227,6 +228,19 @@ CREATE TABLE IF NOT EXISTS cash_exchanges (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS check_ins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  subscription_id INTEGER,
+  result TEXT NOT NULL,
+  reason TEXT,
+  credit_used INTEGER NOT NULL,
+  created_by TEXT NOT NULL,
+  checked_in_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
@@ -309,6 +323,8 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "sales", column: "usd_to_lbp_rate", ddl: "ALTER TABLE sales ADD COLUMN usd_to_lbp_rate INTEGER" },
   { table: "products", column: "cost_cents", ddl: "ALTER TABLE products ADD COLUMN cost_cents INTEGER" },
   { table: "sale_items", column: "unit_cost_cents", ddl: "ALTER TABLE sale_items ADD COLUMN unit_cost_cents INTEGER" },
+  { table: "members", column: "check_in_code", ddl: "ALTER TABLE members ADD COLUMN check_in_code TEXT" },
+  { table: "subscriptions", column: "credits_total", ddl: "ALTER TABLE subscriptions ADD COLUMN credits_total INTEGER" },
 ];
 
 /**
@@ -355,6 +371,30 @@ WHERE c.id >= 562949953421312
   AND NOT EXISTS (SELECT 1 FROM sync_log l WHERE l.entity = 'charges' AND l.entity_id = c.id)
 `;
 
+/** Run once, when the column is added: old subscriptions get their plan's. */
+const CREDITS_BACKFILL_SQL = `
+UPDATE subscriptions
+SET credits_total = (SELECT class_credits FROM plans WHERE plans.id = subscriptions.plan_id)
+`;
+
+const RANDOM_LETTER = `substr('${CODE_ALPHABET}', abs(random()) % ${CODE_ALPHABET.length} + 1, 1)`;
+
+/**
+ * Give members made before check-in a code. A desk that syncs leaves this to
+ * the server, so that two devices cannot invent different ones.
+ */
+const CODE_BACKFILL_SQL = `
+UPDATE members SET check_in_code = ${Array(CODE_LENGTH).fill(RANDOM_LETTER).join(" || ")}
+WHERE check_in_code IS NULL
+`;
+
+/** Server only: log first, while the members without a code can be told apart. */
+const CODE_LOG_SQL = `
+INSERT INTO sync_log (gym_id, entity, entity_id, created_at)
+SELECT gym_id, 'members', id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM members WHERE check_in_code IS NULL
+`;
+
 /**
  * On a server with no change log yet, number every existing row, parents first.
  */
@@ -380,6 +420,7 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 15, gym_id, 'audit_log', id FROM audit_log
   UNION ALL SELECT 16, gym_id, 'day_closings', id FROM day_closings
   UNION ALL SELECT 17, gym_id, 'cash_exchanges', id FROM cash_exchanges
+  UNION ALL SELECT 18, gym_id, 'check_ins', id FROM check_ins
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -405,6 +446,10 @@ CREATE INDEX IF NOT EXISTS refund_items_item ON refund_items (sale_item_id);
 CREATE INDEX IF NOT EXISTS expenses_gym_at ON expenses (gym_id, spent_at);
 CREATE INDEX IF NOT EXISTS audit_gym_at ON audit_log (gym_id, created_at);
 CREATE INDEX IF NOT EXISTS exchanges_gym_at ON cash_exchanges (gym_id, exchanged_at);
+CREATE UNIQUE INDEX IF NOT EXISTS members_code ON members (gym_id, check_in_code);
+CREATE INDEX IF NOT EXISTS check_ins_member ON check_ins (member_id, checked_in_at);
+CREATE INDEX IF NOT EXISTS check_ins_gym_at ON check_ins (gym_id, checked_in_at);
+CREATE INDEX IF NOT EXISTS check_ins_credit ON check_ins (subscription_id) WHERE credit_used = 1;
 CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;
@@ -442,7 +487,10 @@ function normaliseTimestamps(sqlite: Database.Database) {
   if (converted) sqlite.exec("UPDATE sync_state SET pull_cursor = NULL");
 }
 
-export function migrateSqlite(sqlite: Database.Database) {
+export function migrateSqlite(
+  sqlite: Database.Database,
+  { server = false }: { server?: boolean } = {},
+) {
   sqlite.exec(CREATE_SQL);
 
   for (const alter of ALTERS) {
@@ -450,6 +498,7 @@ export function migrateSqlite(sqlite: Database.Database) {
     const cols = columnNames(sqlite, alter.table);
     if (!cols.includes(alter.column)) {
       sqlite.exec(alter.ddl);
+      if (alter.column === "credits_total") sqlite.exec(CREDITS_BACKFILL_SQL);
     }
   }
   sqlite.exec(INDEX_SQL);
@@ -497,6 +546,10 @@ export function migrateSqlite(sqlite: Database.Database) {
     normaliseTimestamps(sqlite);
     sqlite.exec(OPENING_STOCK_SQL);
     sqlite.exec(CHARGE_BACKFILL_SQL);
+    const { mode } = sqlite.prepare("SELECT mode FROM settings LIMIT 1").get() as {
+      mode: string;
+    };
+    if (!server && mode !== "cloud") sqlite.exec(CODE_BACKFILL_SQL);
   })();
 
   const sync = sqlite
@@ -513,6 +566,9 @@ export function migrateSqlite(sqlite: Database.Database) {
 }
 
 export const MIGRATE_SQL = CREATE_SQL;
+export const MIGRATE_CREDITS = CREDITS_BACKFILL_SQL;
+export const MIGRATE_CODE_LOG = CODE_LOG_SQL;
+export const MIGRATE_CODES = CODE_BACKFILL_SQL;
 export const MIGRATE_ALTERS = ALTERS;
 export const MIGRATE_INDEXES = INDEX_SQL;
 export const MIGRATE_BASE_ROWS = BASE_ROWS_SQL;

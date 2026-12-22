@@ -33,12 +33,12 @@ export function MobileNav({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  // Four tabs fit: the three busiest pages and "More".
-  const main = NAV_GROUPS[0].links.slice(0, 3);
+  // Five tabs fit: the four busiest pages and "More".
+  const main = NAV_GROUPS[0].links.slice(0, 4);
   const inMore = !main.some((link) => isActivePath(pathname, link.href));
 
   return (
-    <div className="on-dark print:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 bg-ink pb-[env(safe-area-inset-bottom)] text-side-text md:hidden">
+    <div className="on-dark print:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bg-ink pb-[env(safe-area-inset-bottom)] text-side-text md:hidden">
       {main.map(({ href, label, icon }) => {
         const active = isActivePath(pathname, href);
         return (

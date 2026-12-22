@@ -8,6 +8,9 @@ import {
   MIGRATE_BASE_ROWS,
   MIGRATE_CHARGE_LOG,
   MIGRATE_CHARGES,
+  MIGRATE_CODE_LOG,
+  MIGRATE_CODES,
+  MIGRATE_CREDITS,
   MIGRATE_INDEXES,
   MIGRATE_OPENING_STOCK,
   MIGRATE_SQL,
@@ -45,10 +48,14 @@ function createMockHosted(): HostedHandle {
   const sqlite = new Database(getHostedMockDbPath());
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
-  migrateSqlite(sqlite);
+  migrateSqlite(sqlite, { server: true });
   sqlite.exec(MIGRATE_SYNC_LOG);
   sqlite.exec(MIGRATE_CHARGES);
   sqlite.exec(MIGRATE_CHARGE_LOG);
+  sqlite.transaction(() => {
+    sqlite.exec(MIGRATE_CODE_LOG);
+    sqlite.exec(MIGRATE_CODES);
+  })();
   return { kind: "mock", db: drizzleSqlite(sqlite, { schema }) };
 }
 
@@ -101,6 +108,9 @@ async function migrateLibsql(client: LibsqlClient) {
     if (!names.includes(alter.column)) {
       try {
         await client.execute(alter.ddl);
+        if (alter.column === "credits_total") {
+          await client.execute(MIGRATE_CREDITS);
+        }
       } catch {
         // Column may already exist on a concurrent migrator.
       }
@@ -120,6 +130,8 @@ async function migrateLibsql(client: LibsqlClient) {
   await client.execute(MIGRATE_SYNC_LOG);
   await client.execute(MIGRATE_CHARGES);
   await client.execute(MIGRATE_CHARGE_LOG);
+  await client.execute(MIGRATE_CODE_LOG);
+  await client.execute(MIGRATE_CODES);
   await client.execute(
     `INSERT INTO sync_state (gym_id, status, hosted_kind)
      SELECT 1, 'idle', 'turso'
