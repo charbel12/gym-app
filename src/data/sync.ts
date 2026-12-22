@@ -20,6 +20,7 @@ import {
   syncState,
   users,
   type BusinessTable,
+  reminders,
 } from "@/db/schema";
 import {
   cloudServerUrl,
@@ -81,6 +82,7 @@ export const TABLES = {
   stock_moves: stockMoves,
   sales,
   sale_items: saleItems,
+  reminders,
 } as const;
 
 function tableFor(entity: string) {

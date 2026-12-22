@@ -1,6 +1,11 @@
 import type Database from "better-sqlite3";
 import { HAS_OFFSET, TIMESTAMP_COLUMNS, toUtc } from "./timestamps";
 
+import {
+  DEFAULT_COUNTRY_CODE,
+  DEFAULT_REMINDER_TEMPLATE,
+} from "../lib/reminder";
+
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS gyms (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,6 +126,16 @@ CREATE TABLE IF NOT EXISTS sale_items (
   line_total_cents INTEGER NOT NULL,
   updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  subscription_id INTEGER NOT NULL REFERENCES subscriptions(id),
+  channel TEXT NOT NULL DEFAULT 'whatsapp',
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS sync_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL REFERENCES gyms(id),
@@ -183,6 +198,8 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "users", column: "session_version", ddl: "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0" },
   { table: "users", column: "local_login_at", ddl: "ALTER TABLE users ADD COLUMN local_login_at TEXT" },
   { table: "settings", column: "timezone", ddl: "ALTER TABLE settings ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Asia/Beirut'" },
+  { table: "settings", column: "reminder_template", ddl: `ALTER TABLE settings ADD COLUMN reminder_template TEXT NOT NULL DEFAULT '${DEFAULT_REMINDER_TEMPLATE}'` },
+  { table: "settings", column: "default_country_code", ddl: `ALTER TABLE settings ADD COLUMN default_country_code TEXT NOT NULL DEFAULT '${DEFAULT_COUNTRY_CODE}'` },
 ];
 
 /**
@@ -225,6 +242,7 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 8, gym_id, 'stock_moves', id FROM stock_moves
   UNION ALL SELECT 9, gym_id, 'sales', id FROM sales
   UNION ALL SELECT 10, gym_id, 'sale_items', id FROM sale_items
+  UNION ALL SELECT 11, gym_id, 'reminders', id FROM reminders
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -240,6 +258,7 @@ CREATE INDEX IF NOT EXISTS payments_member ON payments (member_id, paid_at);
 CREATE INDEX IF NOT EXISTS sales_gym_sold ON sales (gym_id, sold_at);
 CREATE INDEX IF NOT EXISTS sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (product_id);
+CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;
 

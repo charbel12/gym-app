@@ -1,4 +1,8 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  DEFAULT_COUNTRY_CODE,
+  DEFAULT_REMINDER_TEMPLATE,
+} from "../lib/reminder";
 
 export const gyms = sqliteTable("gyms", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -42,6 +46,12 @@ export const settings = sqliteTable("settings", {
   coaches: text("coaches")
     .notNull()
     .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),
+  reminderTemplate: text("reminder_template")
+    .notNull()
+    .default(DEFAULT_REMINDER_TEMPLATE),
+  defaultCountryCode: text("default_country_code")
+    .notNull()
+    .default(DEFAULT_COUNTRY_CODE),
   adminPasswordHash: text("admin_password_hash"),
   sessionVersion: integer("session_version").notNull().default(0),
   mode: text("mode", { enum: ["local", "cloud"] })
@@ -190,6 +200,25 @@ export const saleItems = sqliteTable("sale_items", {
   updatedAt: text("updated_at").notNull().default(""),
 });
 
+/** A WhatsApp message someone opened; the app cannot know if it was sent. */
+export const reminders = sqliteTable("reminders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id),
+  subscriptionId: integer("subscription_id")
+    .notNull()
+    .references(() => subscriptions.id),
+  channel: text("channel").notNull().default("whatsapp"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
 export const syncOutbox = sqliteTable("sync_outbox", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymId: integer("gym_id")
@@ -234,6 +263,7 @@ export const BUSINESS_TABLES = [
   "stock_moves",
   "sales",
   "sale_items",
+  "reminders",
   "users",
 ] as const;
 

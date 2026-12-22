@@ -219,6 +219,7 @@ try {
     "/members",
     "/members?q=Member+01999",
     "/members/1",
+    "/renewals?tab=month",
     "/plans",
     "/revenue",
     "/inventory",

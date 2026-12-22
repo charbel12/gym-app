@@ -1,5 +1,6 @@
 import { CurrencySwitcher } from "@/components/currency-switcher";
 import { PageHeader } from "@/components/page-header";
+import { ReminderForm } from "@/components/settings/reminder-form";
 import { Panel } from "@/components/panel";
 import { ModeSwitch } from "@/components/mode-switch";
 import {
@@ -102,6 +103,16 @@ export default async function SettingsPage({
             <ExchangeRateForm rate={settings.usdToLbpRate} />
           </div>
         </Panel>
+
+        {owner ? (
+          <Panel title="WhatsApp reminders">
+            <ReminderForm
+              template={settings.reminderTemplate}
+              countryCode={settings.defaultCountryCode}
+              gymName={settings.gymName}
+            />
+          </Panel>
+        ) : null}
 
         <Panel title="Users">
           <p className="mb-3 text-sm text-subtle">

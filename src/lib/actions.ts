@@ -35,10 +35,12 @@ import {
   createProduct,
   freezeSubscription,
   recordPayment,
+  recordReminder,
   renewSubscription,
   setAppMode,
   setDeskUserPassword,
   setDisplayCurrency,
+  setReminderSettings,
   setUsdToLbpRate,
   togglePlan,
   updateMember,
@@ -425,6 +427,30 @@ export async function changePasswordAction(formData: FormData) {
   const result = await changeLocalPassword({ currentPassword, nextPassword });
   if ("error" in result && result.error) return result;
   await createLocalSession();
+  await afterMutation();
+  return result;
+}
+
+export async function reminderOpenedAction(subscriptionId: number) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await recordReminder({
+    subscriptionId: Number(subscriptionId),
+    createdBy: actor.session?.email ?? "Local admin",
+  });
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function setReminderSettingsAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await setReminderSettings({
+    template: String(formData.get("template") || ""),
+    countryCode: String(formData.get("countryCode") || ""),
+  });
+  if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
 }

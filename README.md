@@ -154,6 +154,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 
 - Dashboard: subscriptions expiring or just expired (renew in place), low stock, today’s income, stacked 7-day chart
 - Members: search as you type, filters by state, add/edit, profile with renew (confirmed, with price and new end date) / assign / freeze
+- Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
 - Inventory: low stock first, quick + / − with a reason
 - Sell (POS): product grid with search, cart, cash / card / transfer, total in USD and LBP

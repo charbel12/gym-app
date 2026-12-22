@@ -37,6 +37,7 @@ const DESK_UPSERT = new Set([
   "stock_moves",
   "sales",
   "sale_items",
+  "reminders",
 ]);
 const DESK_SETTINGS = ["currency", "usdToLbpRate", "updatedAt"];
 

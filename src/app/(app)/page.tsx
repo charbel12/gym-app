@@ -40,7 +40,11 @@ export default async function DashboardPage() {
           value={formatMoney(data.todayIncome, settings)}
           hint="Memberships and retail"
         />
-        <StatCard label="Expiring in 7 days" value={data.expiringCount} />
+        <StatCard
+          label="Expiring in 7 days"
+          value={data.expiringCount}
+          href="/renewals"
+        />
         <StatCard label="Low stock products" value={data.lowStock.length} />
       </div>
 
@@ -89,7 +93,7 @@ export default async function DashboardPage() {
               {group.status === "expiring" &&
               data.expiringCount > data.expiring.length ? (
                 <Link
-                  href="/members?filter=expiring"
+                  href="/renewals"
                   className="mt-2 inline-block text-sm font-medium underline"
                 >
                   See all {data.expiringCount}

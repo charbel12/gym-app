@@ -33,7 +33,8 @@ export function MobileNav({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const main = NAV_GROUPS[0].links;
+  // Four tabs fit: the three busiest pages and "More".
+  const main = NAV_GROUPS[0].links.filter((l) => l.href !== "/renewals");
   const inMore = !main.some((link) => isActivePath(pathname, link.href));
 
   return (

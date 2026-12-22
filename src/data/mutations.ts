@@ -5,6 +5,7 @@ import {
   payments,
   plans,
   products,
+  reminders,
   saleItems,
   sales,
   settings,
@@ -32,6 +33,7 @@ import {
 import { addDays, daysBetween, gymToday } from "@/lib/dates";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
 import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import { unknownPlaceholders } from "@/lib/reminder";
 import { setLocalPasswordHash, verifyPassword } from "@/lib/auth";
 import {
   MIN_PASSWORD_LENGTH,
@@ -133,6 +135,54 @@ export async function setUsdToLbpRate(rateRaw: number) {
   }
   await updateSettings({ usdToLbpRate: rate });
   return { ok: true as const };
+}
+
+export async function setReminderSettings(input: {
+  template: string;
+  countryCode: string;
+}) {
+  const template = input.template.trim();
+  const countryCode = input.countryCode.trim().replace(/^\+/, "");
+  if (!template) return { error: "Write a message" };
+  if (template.length > 500) return { error: "Keep it under 500 characters" };
+  const unknown = unknownPlaceholders(template);
+  if (unknown.length) {
+    return { error: `Unknown placeholder: ${unknown.join(", ")}` };
+  }
+  if (!/^[1-9]\d{0,3}$/.test(countryCode)) {
+    return { error: "Enter the country code as digits, such as 961" };
+  }
+  await updateSettings({
+    reminderTemplate: template,
+    defaultCountryCode: countryCode,
+  });
+  return { ok: true as const };
+}
+
+export async function recordReminder(input: {
+  subscriptionId: number;
+  createdBy: string;
+}) {
+  return mutate(async (db) => {
+    const sub = await requireSubscription(db, input.subscriptionId);
+    const ts = nowIso();
+    const reminder = await db
+      .insert(reminders)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        memberId: sub.memberId,
+        subscriptionId: sub.id,
+        channel: "whatsapp",
+        createdBy: input.createdBy,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "reminders", reminder);
+    return { ok: true as const };
+  });
 }
 
 /** The storage mode belongs to this PC and is never synced. */

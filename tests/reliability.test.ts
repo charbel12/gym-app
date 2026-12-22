@@ -140,6 +140,7 @@ function shared(db: Db) {
     stockMoves: query("SELECT * FROM stock_moves ORDER BY id"),
     sales: query("SELECT * FROM sales ORDER BY id"),
     saleItems: query("SELECT * FROM sale_items ORDER BY id"),
+    reminders: query("SELECT * FROM reminders ORDER BY id"),
   };
 }
 
@@ -279,6 +280,31 @@ describe("pushing", () => {
     expect(requests).toBe(before);
     await sync.runDeskSync(desks.a.token, { force: true });
     expect(requests).toBe(before + 1);
+  });
+});
+
+describe("reminders", () => {
+  it("a desk account records one and it reaches the other desk", async () => {
+    onDesk("a");
+    await m.createPlan({ name: "Reminded", durationDays: 30, price: "5" });
+    const plan = desks.a.db.select().from(s.plans).all().at(-1)!;
+    await m.createMember({ fullName: "To remind", planId: plan.id });
+    const sub = desks.a.db.select().from(s.subscriptions).all().at(-1)!;
+    await syncDesk("a");
+
+    await m.recordReminder({ subscriptionId: sub.id, createdBy: "desk@test" });
+    const deskToken = tokens.signToken({
+      kind: "cloud",
+      userId: 2,
+      gymId: 1,
+      sv: 0,
+    });
+    await syncDesk("a", deskToken);
+    expect(waiting(desks.a.db)).toBe(0);
+    expect(desks.a.db.select().from(s.syncRejections).all()).toEqual([]);
+    await syncDesk("b");
+    expect(shared(desks.b.db).reminders).toEqual(shared(server).reminders);
+    expect(shared(server).reminders).toHaveLength(1);
   });
 });
 

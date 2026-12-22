@@ -6,6 +6,7 @@ import {
   payments,
   plans,
   products,
+  reminders,
   saleItems,
   sales,
   subscriptions,
@@ -21,6 +22,10 @@ import {
   gymToday,
 } from "@/lib/dates";
 import type { SubscriptionState } from "@/lib/membership";
+import {
+  DEFAULT_COUNTRY_CODE,
+  DEFAULT_REMINDER_TEMPLATE,
+} from "@/lib/reminder";
 import { qAll, qGet } from "./exec";
 
 const DEFAULT_SETTINGS = {
@@ -32,6 +37,8 @@ const DEFAULT_SETTINGS = {
   timezone: DEFAULT_TIMEZONE,
   sessionVersion: 0,
   coaches: "Ghassan Kharrat|Waddad Kharrat|Karl Kharrat",
+  reminderTemplate: DEFAULT_REMINDER_TEMPLATE,
+  defaultCountryCode: DEFAULT_COUNTRY_CODE,
   adminPasswordHash: null as string | null,
   mode: "local" as const,
   updatedAt: "",
@@ -45,8 +52,12 @@ export const getSettings = cache(async function getSettings() {
 export const PAGE_SIZE = 50;
 
 /** A 1-based page number within range, from an untrusted URL value. */
-export function clampPage(page: number | string | undefined, total: number) {
-  const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+export function clampPage(
+  page: number | string | undefined,
+  total: number,
+  size = PAGE_SIZE,
+) {
+  const last = Math.max(1, Math.ceil(total / size));
   const n = Math.floor(Number(page));
   return Number.isFinite(n) && n > 1 ? Math.min(n, last) : 1;
 }
@@ -670,4 +681,107 @@ export async function getIncomeTotal(from: string, to: string) {
       ),
   );
   return (paid?.c ?? 0) + (sold?.c ?? 0);
+}
+
+/** Each row carries its message and two actions, so fewer fit on a page. */
+export const RENEWALS_PAGE_SIZE = 25;
+
+export const RENEWAL_TABS = ["week", "month", "expired"] as const;
+export type RenewalTab = (typeof RENEWAL_TABS)[number];
+
+/**
+ * Who to contact. Members who already have something that lasts longer, or is
+ * still valid, are left out, so a renewal removes the row at once.
+ */
+function renewalCondition(tab: RenewalTab, today: string) {
+  const gymId = currentGymId();
+  const covered = (until: SQL) => sql`not exists (
+    select 1 from subscriptions other
+    where other.member_id = ${subscriptions.memberId}
+      and other.id <> ${subscriptions.id}
+      and (other.status = 'frozen' or (other.status = 'active' and ${until}))
+  )`;
+  // Of two that end together, only one is listed.
+  const longer = sql`other.end_date > ${subscriptions.endDate}
+    or (other.end_date = ${subscriptions.endDate} and other.id > ${subscriptions.id})`;
+  if (tab === "expired") {
+    return and(
+      eq(subscriptions.gymId, gymId),
+      stateCondition("expired", today),
+      gte(subscriptions.endDate, addDays(today, -30)),
+      covered(sql`(other.end_date >= ${today} or ${longer})`),
+    );
+  }
+  return and(
+    eq(subscriptions.gymId, gymId),
+    stateCondition("active", today),
+    lte(subscriptions.endDate, addDays(today, tab === "week" ? 7 : 30)),
+    covered(sql`(${longer})`),
+  );
+}
+
+export async function listRenewals(tab: RenewalTab, pageRaw?: string) {
+  const db = await getOperationalDb();
+  const today = await getToday();
+  const where = renewalCondition(tab, today);
+  const total =
+    (
+      await qGet(
+        db
+          .select({ c: sql<number>`count(*)` })
+          .from(subscriptions)
+          .where(where),
+      )
+    )?.c ?? 0;
+  const page = clampPage(pageRaw, total, RENEWALS_PAGE_SIZE);
+  const rows = await qAll(
+    db
+      .select({
+        id: subscriptions.id,
+        status: subscriptions.status,
+        endDate: subscriptions.endDate,
+        memberId: members.id,
+        memberName: members.fullName,
+        phone: members.phone,
+        planName: plans.name,
+        priceCents: plans.priceCents,
+        durationDays: plans.durationDays,
+      })
+      .from(subscriptions)
+      .innerJoin(members, eq(subscriptions.memberId, members.id))
+      .innerJoin(plans, eq(subscriptions.planId, plans.id))
+      .where(where)
+      // Soonest first; the most recently lapsed first.
+      .orderBy(
+        tab === "expired"
+          ? desc(subscriptions.endDate)
+          : asc(subscriptions.endDate),
+        asc(subscriptions.id),
+      )
+      .limit(RENEWALS_PAGE_SIZE)
+      .offset((page - 1) * RENEWALS_PAGE_SIZE),
+  );
+  const last = rows.length
+    ? await qAll(
+        db
+          .select({
+            subscriptionId: reminders.subscriptionId,
+            at: sql<string>`max(${reminders.createdAt})`,
+          })
+          .from(reminders)
+          .where(
+            inArray(
+              reminders.subscriptionId,
+              rows.map((r) => r.id),
+            ),
+          )
+          .groupBy(reminders.subscriptionId),
+      )
+    : [];
+  const reminded = new Map(last.map((r) => [r.subscriptionId, r.at]));
+  return {
+    rows: rows.map((r) => ({ ...r, remindedAt: reminded.get(r.id) ?? null })),
+    total,
+    page,
+  };
 }
