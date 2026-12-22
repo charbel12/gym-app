@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import type { AppDb } from "@/db";
 import { getHosted, getHostedDb, getHostedKind } from "@/db/hosted";
 import { getLocalDb } from "@/db/local";
 import { isHostedProcess } from "@/db";
@@ -13,6 +14,9 @@ import {
   settings,
   stockMoves,
   subscriptions,
+  syncLog,
+  syncOutbox,
+  syncRejections,
   syncState,
   users,
   type BusinessTable,
@@ -30,13 +34,21 @@ import { toUtc } from "@/db/timestamps";
 import type { Rejection } from "./sync-policy";
 import { UNUSABLE_PASSWORD } from "@/lib/password";
 import { qAll, qGet, qRun } from "./exec";
+import { logChange } from "./sync-log";
 import {
-  clearOutboxIds,
   enqueueOutbox,
   listOutbox,
   markOutboxError,
   pendingOutboxCount,
 } from "./outbox";
+
+type Outcome = "applied" | "same" | "stale";
+
+/** A row the database will never accept, as opposed to a passing failure. */
+export function isPermanent(error: unknown) {
+  const text = `${error} ${(error as Error)?.cause ?? ""}`;
+  return /outside gym|constraint/i.test(text);
+}
 
 export type SyncChange = {
   entity: BusinessTable | "gyms";
@@ -113,12 +125,13 @@ async function upsertRow(
   entity: string,
   payload: Record<string, unknown>,
   gymId: number,
-  adoptUsers: boolean,
-) {
+  /** A desk taking the server's rows, whatever its own clock says. */
+  follow: boolean,
+): Promise<Outcome> {
   const table = tableFor(entity);
-  if (!table) return false;
+  if (!table) return "same";
   const id = Number(payload.id);
-  if (!id) return false;
+  if (!id) return "same";
   const existing = await qGet(
     db.select().from(table).where(eq(table.id, id)),
   );
@@ -133,8 +146,8 @@ async function upsertRow(
       throw new Error(`Sync change is outside gym ${gymId}`);
     }
     const currentAt = rowUpdatedAt(existing as Record<string, unknown>);
-    if (currentAt && incomingAt && currentAt > incomingAt) {
-      return false;
+    if (!follow && currentAt && incomingAt && currentAt > incomingAt) {
+      return "stale";
     }
     const rest = { ...payload };
     delete rest.id;
@@ -142,7 +155,7 @@ async function upsertRow(
     const stored = existing as Record<string, unknown>;
     if (
       entity === "users" &&
-      adoptUsers &&
+      follow &&
       cloudServerUrl() &&
       rest.sessionVersion !== undefined &&
       rest.sessionVersion !== stored.sessionVersion
@@ -151,10 +164,10 @@ async function upsertRow(
       rest.localLoginAt = null;
     }
     if (Object.entries(rest).every(([key, value]) => stored[key] === value)) {
-      return false;
+      return "same";
     }
     await qRun(db.update(table).set(rest as never).where(eq(table.id, id)));
-    return true;
+    return "applied";
   }
   const insertPayload = { ...payload };
   delete insertPayload.gym_id;
@@ -172,62 +185,89 @@ async function upsertRow(
           ),
         ),
     );
-    if (sameEmail && adoptUsers) {
+    if (sameEmail && follow) {
       await qRun(db.delete(users).where(eq(users.id, sameEmail.id)));
     }
   }
   await qRun(db.insert(table).values(insertPayload as never));
-  return true;
+  return "applied";
+}
+
+/**
+ * Apply one change inside a transaction. `stockTouched` collects the products to
+ * recalculate afterwards.
+ */
+export async function applyChange(
+  tx: AppDb,
+  raw: SyncChange,
+  gymId: number,
+  stockTouched: Set<number>,
+  follow = false,
+): Promise<Outcome> {
+  const change = bindChangeToGym(raw, gymId);
+  if (change.entity === "products") stockTouched.add(change.entityId);
+  if (change.entity === "stock_moves" && change.payload.productId) {
+    stockTouched.add(Number(change.payload.productId));
+  }
+  if (change.op === "delete") {
+    const table = tableFor(change.entity);
+    if (!table) return "same";
+    const existing = await qGet(
+      tx.select().from(table).where(eq(table.id, change.entityId)),
+    );
+    if (!existing) return "same";
+    const existingGym = payloadGymId(
+      change.entity,
+      existing as Record<string, unknown>,
+      change.entityId,
+    );
+    if (existingGym && existingGym !== gymId) {
+      throw new Error(`Sync change is outside gym ${gymId}`);
+    }
+    await qRun(tx.delete(table).where(eq(table.id, change.entityId)));
+    return "applied";
+  }
+  const payload = withoutDeviceFields(change.entity, change.payload);
+  // An older desk may still send local time with an offset.
+  for (const key of Object.keys(payload)) {
+    if (key.endsWith("At")) payload[key] = toUtc(payload[key]);
+  }
+  // Stock is worked out from the movements, never taken from another copy.
+  if (change.entity === "products") delete payload.quantityOnHand;
+  return upsertRow(tx, change.entity, payload, gymId, follow);
+}
+
+/** Recalculate stock after a batch, and number the products on a server. */
+export async function finishBatch(
+  tx: AppDb,
+  stockTouched: Set<number>,
+  gymId: number,
+  log: boolean,
+) {
+  await recalculateStock(tx, [...stockTouched]);
+  if (!log) return;
+  for (const id of stockTouched) await logChange(tx, gymId, "products", id);
 }
 
 export async function applyChanges(
-  db: Awaited<ReturnType<typeof getHostedDb>>,
+  db: AppDb,
   changes: SyncChange[],
   gymId = currentGymId(),
-  /** Set when pulling into a desk, whose users follow the server's. */
-  { adoptUsers = false } = {},
+  /** Set when `db` is the server's, so desks can pull what changed. */
+  { log = false } = {},
 ) {
   return withTransaction(async (tx) => {
     let changed = 0;
     const stockTouched = new Set<number>();
-    for (const raw of changes) {
-      const change = bindChangeToGym(raw, gymId);
-      if (change.entity === "products") stockTouched.add(change.entityId);
-      if (change.entity === "stock_moves" && change.payload.productId) {
-        stockTouched.add(Number(change.payload.productId));
-      }
-      if (change.op === "delete") {
-        const table = tableFor(change.entity);
-        if (!table) continue;
-        const existing = await qGet(
-          tx.select().from(table).where(eq(table.id, change.entityId)),
-        );
-        if (existing) {
-          const existingGym = payloadGymId(
-            change.entity,
-            existing as Record<string, unknown>,
-            change.entityId,
-          );
-          if (existingGym && existingGym !== gymId) {
-            throw new Error(`Sync change is outside gym ${gymId}`);
-          }
-        }
-        await qRun(tx.delete(table).where(eq(table.id, change.entityId)));
-        if (existing) changed++;
-        continue;
-      }
-      const payload = withoutDeviceFields(change.entity, change.payload);
-      // An older desk may still send local time with an offset.
-      for (const key of Object.keys(payload)) {
-        if (key.endsWith("At")) payload[key] = toUtc(payload[key]);
-      }
-      // Stock is worked out from the movements, never taken from another copy.
-      if (change.entity === "products") delete payload.quantityOnHand;
-      if (await upsertRow(tx, change.entity, payload, gymId, adoptUsers)) {
-        changed++;
+    for (const change of changes) {
+      const outcome = await applyChange(tx, change, gymId, stockTouched);
+      if (outcome === "applied") changed++;
+      // A stale sender is sent the newer row again.
+      if (log && outcome !== "same") {
+        await logChange(tx, gymId, change.entity, change.entityId);
       }
     }
-    await recalculateStock(tx, [...stockTouched]);
+    await finishBatch(tx, stockTouched, gymId, log && changed > 0);
     return changed;
   }, db);
 }
@@ -239,51 +279,70 @@ function publicPayload(entity: string, row: Record<string, unknown>) {
   return payload;
 }
 
+const PULL_PAGE = 500;
+const PUSH_BATCH = 200;
+
+/** `seq:123`. Anything else, such as an older timestamp, means from the start. */
+function sequenceOf(cursor: string | null) {
+  const match = cursor?.match(/^seq:(\d+)$/);
+  return match ? Number(match[1]) : 0;
+}
+
+/** One page of rows changed after the cursor, parents before children. */
 export async function collectChangesSince(
   cursor: string | null,
   gymId = currentGymId(),
 ) {
   const db = await getHostedDb();
-  const changes: SyncChange[] = [];
+  const after = sequenceOf(cursor);
+  const entries = await qAll(
+    db
+      .select()
+      .from(syncLog)
+      .where(and(eq(syncLog.gymId, gymId), gt(syncLog.seq, after)))
+      .orderBy(syncLog.seq)
+      .limit(PULL_PAGE),
+  );
 
-  const gym = await qGet(db.select().from(gyms).where(eq(gyms.id, gymId)));
-  if (gym && (!cursor || gym.createdAt > cursor)) {
-    changes.push({
-      entity: "gyms",
-      entityId: gym.id,
-      op: "upsert",
-      payload: gym as unknown as Record<string, unknown>,
-      updatedAt: gym.createdAt,
-    });
+  const wanted = new Map<string, Set<number>>();
+  for (const entry of entries) {
+    const ids = wanted.get(entry.entity) ?? new Set<number>();
+    wanted.set(entry.entity, ids.add(entry.entityId));
   }
 
+  const changes: SyncChange[] = [];
   for (const entity of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
-    if (entity === "gyms") continue;
+    const ids = wanted.get(entity);
+    if (!ids) continue;
     const table = TABLES[entity];
     const rows = await qAll(
-      "gymId" in table
-        ? db.select().from(table).where(eq(table.gymId, gymId))
-        : db.select().from(table),
+      db
+        .select()
+        .from(table)
+        .where(
+          and(
+            inArray(table.id, [...ids]),
+            "gymId" in table ? eq(table.gymId, gymId) : eq(table.id, gymId),
+          ),
+        )
+        .orderBy(table.id),
     );
     for (const row of rows as Record<string, unknown>[]) {
-      const updatedAt = rowUpdatedAt(row);
-      if (!cursor || updatedAt > cursor) {
-        changes.push({
-          entity: entity as BusinessTable,
-          entityId: Number(row.id),
-          op: "upsert",
-          payload: publicPayload(entity, row),
-          updatedAt,
-        });
-      }
+      changes.push({
+        entity,
+        entityId: Number(row.id),
+        op: "upsert",
+        payload: publicPayload(entity, row),
+        updatedAt: rowUpdatedAt(row),
+      });
     }
   }
 
-  changes.sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1));
-  const nextCursor =
-    changes.reduce((max, c) => (c.updatedAt > max ? c.updatedAt : max), cursor || "") ||
-    cursor;
-  return { changes, cursor: nextCursor };
+  return {
+    changes,
+    cursor: `seq:${entries.at(-1)?.seq ?? after}`,
+    hasMore: entries.length === PULL_PAGE,
+  };
 }
 
 export async function pushChangesToHosted(
@@ -291,15 +350,23 @@ export async function pushChangesToHosted(
   gymId = currentGymId(),
 ) {
   const db = await getHostedDb();
-  await applyChanges(db, changes, gymId);
+  await applyChanges(db, changes, gymId, { log: true });
 }
 
 const SYNC_TIMEOUT_MS = 10_000;
 export const SIGN_IN_AGAIN = "Sign in again to sync.";
 
-type PullResult = {
+export type PushResult = {
+  entity: string;
+  entityId: number;
+  status: "applied" | "stale" | "rejected";
+  reason?: string;
+};
+
+type SyncReply = {
   changes: SyncChange[];
   cursor: string | null;
+  hasMore?: boolean;
   rejected?: Rejection[];
 };
 
@@ -315,7 +382,7 @@ async function remoteSync(
       "content-type": "application/json",
       authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ changes, cursor }),
+    body: JSON.stringify({ protocol: 2, changes, cursor }),
     signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
   if (res.status === 401) throw new Error(SIGN_IN_AGAIN);
@@ -323,7 +390,7 @@ async function remoteSync(
     const text = await res.text();
     throw new Error(text || `Sync failed (${res.status})`);
   }
-  return (await res.json()) as PullResult;
+  return (await res.json()) as SyncReply;
 }
 
 export async function snapshotLocalToOutbox() {
@@ -378,15 +445,131 @@ async function writeSyncState(
   }, getLocalDb());
 }
 
-function rejectionMessage(rejected: Rejection[] | undefined) {
-  if (!rejected?.length) return null;
+function rejectionMessage(rejected: Rejection[]) {
+  if (!rejected.length) return null;
   const reasons = [...new Set(rejected.map((r) => r.reason))].join("; ");
   return `The server refused ${rejected.length} change${rejected.length === 1 ? "" : "s"}: ${reasons}`;
+}
+
+const rowKey = (entity: string, entityId: number) => `${entity}:${entityId}`;
+
+/**
+ * Several edits to one row become the latest one, at the place of the first, so
+ * a parent still goes before its children.
+ */
+function collapse(outbox: Awaited<ReturnType<typeof listOutbox>>) {
+  const byRow = new Map<string, { ids: number[]; change: SyncChange }>();
+  for (const row of outbox) {
+    const key = rowKey(row.entity, row.entityId);
+    const entry = byRow.get(key);
+    const change: SyncChange = {
+      entity: row.entity as SyncChange["entity"],
+      entityId: row.entityId,
+      op: row.op,
+      payload: withoutDeviceFields(
+        row.entity,
+        JSON.parse(row.payload) as Record<string, unknown>,
+      ),
+      updatedAt: row.createdAt,
+    };
+    if (entry) {
+      entry.ids.push(row.id);
+      entry.change = change;
+    } else {
+      byRow.set(key, { ids: [row.id], change });
+    }
+  }
+  return [...byRow.values()];
+}
+
+const ORDER = Object.keys(TABLES);
+
+/**
+ * Save a server reply in one transaction: forget what was sent, apply the rows
+ * and remember the place. Rows whose parent has not arrived yet are returned.
+ */
+async function saveReply(
+  reply: SyncReply,
+  sentIds: number[],
+  held: SyncChange[],
+  last: boolean,
+) {
+  const gymId = currentGymId();
+  return withTransaction(async (db) => {
+    const rejected = [...(reply.rejected ?? [])];
+    if (sentIds.length) {
+      await qRun(
+        db.delete(syncOutbox).where(inArray(syncOutbox.id, sentIds)),
+      );
+    }
+
+    // A row changed here and not yet sent keeps its local version for now.
+    const unsent = new Set(
+      (await qAll(db.select().from(syncOutbox))).map((r) =>
+        rowKey(r.entity, r.entityId),
+      ),
+    );
+    const incoming = [...held, ...reply.changes]
+      .filter((c) => !unsent.has(rowKey(c.entity, c.entityId)))
+      .sort((a, b) => ORDER.indexOf(a.entity) - ORDER.indexOf(b.entity));
+
+    let applied = 0;
+    const waiting: SyncChange[] = [];
+    const stockTouched = new Set<number>();
+    for (const change of incoming) {
+      try {
+        const outcome = await applyChange(db, change, gymId, stockTouched, true);
+        if (outcome === "applied") applied++;
+      } catch (error) {
+        if (!isPermanent(error)) throw error;
+        if (last) {
+          rejected.push({
+            entity: change.entity,
+            entityId: change.entityId,
+            reason: "Could not be saved on this PC",
+          });
+        } else {
+          waiting.push(change);
+        }
+      }
+    }
+    await finishBatch(db, stockTouched, gymId, false);
+
+    for (const item of rejected) {
+      const same = and(
+        eq(syncRejections.gymId, gymId),
+        eq(syncRejections.entity, item.entity),
+        eq(syncRejections.entityId, item.entityId),
+      );
+      await qRun(db.delete(syncRejections).where(same));
+      await qRun(
+        db
+          .insert(syncRejections)
+          .values({ ...item, gymId, createdAt: new Date().toISOString() }),
+      );
+    }
+
+    // Do not move past a row that could not be applied yet.
+    if (!waiting.length) {
+      await qRun(
+        db
+          .update(syncState)
+          .set({ pullCursor: reply.cursor })
+          .where(eq(syncState.gymId, gymId)),
+      );
+    }
+    return { applied, waiting, rejected };
+  }, getLocalDb());
 }
 
 let activeRun: Promise<DeskSyncResult> | null = null;
 /** Grows whenever a sync changes local rows, so open pages know to reload. */
 let revision = 0;
+
+const RETRY_MINUTES = [1, 2, 5, 15];
+let failures = 0;
+let retryAt = 0;
+let failedToken: string | null | undefined;
 
 export type DeskSyncResult = {
   status: SyncStatusView;
@@ -395,8 +578,19 @@ export type DeskSyncResult = {
   revision: number;
 };
 
-/** Single flight: callers that arrive during a run share its result. */
-export function runDeskSync(sessionToken?: string | null) {
+/**
+ * Single flight: callers that arrive during a run share its result. After a
+ * failure, automatic runs wait longer each time; `force` ("Sync now") does not.
+ */
+export function runDeskSync(
+  sessionToken?: string | null,
+  { force = false } = {},
+) {
+  // A new sign-in is a new reason to try.
+  if (sessionToken !== failedToken) failures = retryAt = 0;
+  if (!activeRun && !force && Date.now() < retryAt) {
+    return getSyncStatus().then((status) => ({ status, pulled: 0, revision }));
+  }
   activeRun ??= syncDesk(sessionToken).finally(() => {
     activeRun = null;
   });
@@ -406,9 +600,18 @@ export function runDeskSync(sessionToken?: string | null) {
 /** Send everything written so far, waiting out a run that started earlier. */
 export async function flushDeskSync(sessionToken?: string | null) {
   await activeRun;
-  await runDeskSync(sessionToken);
+  await runDeskSync(sessionToken, { force: true });
   const outbox = await listOutbox();
   return !outbox.some((row) => row.entity === "users");
+}
+
+async function readSyncState() {
+  return qGet(
+    getLocalDb()
+      .select()
+      .from(syncState)
+      .where(eq(syncState.gymId, currentGymId())),
+  );
 }
 
 async function syncDesk(
@@ -421,67 +624,60 @@ async function syncDesk(
 
   await getHosted();
   const hostedKind = getHostedKind();
-  const pending = await listOutbox();
-  if (!pending.length) {
-    const localMembers = await qAll(
+  if (!(await listOutbox()).length) {
+    const localMember = await qGet(
       getLocalDb()
         .select()
         .from(members)
-        .where(eq(members.gymId, currentGymId())),
+        .where(eq(members.gymId, currentGymId()))
+        .limit(1),
     );
-    const state = await qGet(
-      getLocalDb()
-        .select()
-        .from(syncState)
-        .where(eq(syncState.gymId, currentGymId())),
-    );
-    if (localMembers.length && !state?.pullCursor && !state?.lastSyncAt) {
+    const state = await readSyncState();
+    if (localMember && !state?.pullCursor && !state?.lastSyncAt) {
       await snapshotLocalToOutbox();
     }
   }
-
-  const outbox = await listOutbox();
-  const changes: SyncChange[] = outbox.map((row) => ({
-    entity: row.entity as SyncChange["entity"],
-    entityId: row.entityId,
-    op: row.op,
-    payload: withoutDeviceFields(
-      row.entity,
-      JSON.parse(row.payload) as Record<string, unknown>,
-    ),
-    updatedAt: row.createdAt,
-  }));
-
-  const state = await qGet(
-    getLocalDb()
-      .select()
-      .from(syncState)
-      .where(eq(syncState.gymId, currentGymId())),
-  );
-  const cursor = state?.pullCursor ?? null;
+  // `saveReply` needs a row to keep the cursor in.
+  if (!(await readSyncState())) await writeSyncState({ hostedKind });
 
   try {
-    let pulled: PullResult;
     const gymId = currentGymId();
     const server = cloudServerUrl();
-    if (server) {
-      if (!sessionToken) throw new Error(SIGN_IN_AGAIN);
-      pulled = await remoteSync(server, changes, cursor, sessionToken);
-    } else {
-      await pushChangesToHosted(changes, gymId);
-      pulled = await collectChangesSince(cursor, gymId);
+    let cursor = (await readSyncState())?.pullCursor ?? null;
+    let held: SyncChange[] = [];
+    const refused: Rejection[] = [];
+    let more = true;
+
+    while (more) {
+      const queued = collapse(await listOutbox());
+      const batch = queued.slice(0, PUSH_BATCH);
+      const changes = batch.map((entry) => entry.change);
+      let reply: SyncReply;
+      if (server) {
+        if (!sessionToken) throw new Error(SIGN_IN_AGAIN);
+        reply = await remoteSync(server, changes, cursor, sessionToken);
+      } else {
+        await pushChangesToHosted(changes, gymId);
+        reply = await collectChangesSince(cursor, gymId);
+      }
+      more = Boolean(reply.hasMore) || queued.length > batch.length;
+      const saved = await saveReply(
+        reply,
+        batch.flatMap((entry) => entry.ids),
+        held,
+        !more,
+      );
+      applied += saved.applied;
+      held = saved.waiting;
+      refused.push(...saved.rejected);
+      cursor = reply.cursor;
     }
 
-    applied = await applyChanges(getLocalDb(), pulled.changes, gymId, {
-      adoptUsers: true,
-    });
-    if (applied) revision++;
-    await clearOutboxIds(outbox.map((r) => r.id));
+    failures = retryAt = 0;
     const remaining = await pendingOutboxCount();
     await writeSyncState({
-      pullCursor: pulled.cursor,
       lastSyncAt: new Date().toISOString(),
-      lastError: rejectionMessage(pulled.rejected),
+      lastError: rejectionMessage(refused),
       status: remaining ? "pending" : "synced",
       hostedKind,
     });
@@ -493,8 +689,14 @@ async function syncDesk(
       /fetch|network|ECONNREFUSED|ENOTFOUND|offline/i.test(message) ||
       message.includes("Failed to fetch");
     if (timedOut) message = "The cloud server did not answer in time.";
+    if (message !== SIGN_IN_AGAIN) {
+      const wait = RETRY_MINUTES[Math.min(failures, RETRY_MINUTES.length - 1)];
+      failures++;
+      retryAt = Date.now() + wait * 60_000;
+      failedToken = sessionToken;
+    }
     await markOutboxError(
-      outbox.map((r) => r.id),
+      (await listOutbox()).map((r) => r.id),
       message,
     );
     await writeSyncState({
@@ -504,7 +706,24 @@ async function syncDesk(
     });
   }
 
+  if (applied) revision++;
   return { status: await getSyncStatus(), pulled: applied, revision };
+}
+
+export async function listSyncRejections() {
+  return qAll(
+    getLocalDb()
+      .select()
+      .from(syncRejections)
+      .where(eq(syncRejections.gymId, currentGymId()))
+      .orderBy(desc(syncRejections.id)),
+  );
+}
+
+export async function dismissSyncRejection(id: number) {
+  await withTransaction(async (db) => {
+    await qRun(db.delete(syncRejections).where(eq(syncRejections.id, id)));
+  }, getLocalDb());
 }
 
 export async function getSyncStatus(): Promise<SyncStatusView> {

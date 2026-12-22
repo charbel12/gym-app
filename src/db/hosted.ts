@@ -9,6 +9,7 @@ import {
   MIGRATE_INDEXES,
   MIGRATE_OPENING_STOCK,
   MIGRATE_SQL,
+  MIGRATE_SYNC_LOG,
 } from "./migrate";
 import { getDataDir, getHostedMockDbPath } from "./paths";
 import * as schema from "./schema";
@@ -43,6 +44,7 @@ function createMockHosted(): HostedHandle {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   migrateSqlite(sqlite);
+  sqlite.exec(MIGRATE_SYNC_LOG);
   return { kind: "mock", db: drizzleSqlite(sqlite, { schema }) };
 }
 
@@ -111,6 +113,7 @@ async function migrateLibsql(client: LibsqlClient) {
   await client.execute(MIGRATE_BASE_ROWS);
   await normaliseTimestamps(client);
   await client.execute(MIGRATE_OPENING_STOCK);
+  await client.execute(MIGRATE_SYNC_LOG);
   await client.execute(
     `INSERT INTO sync_state (gym_id, status, hosted_kind)
      SELECT 1, 'idle', 'turso'

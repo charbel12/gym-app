@@ -238,3 +238,22 @@ export const BUSINESS_TABLES = [
 ] as const;
 
 export type BusinessTable = (typeof BUSINESS_TABLES)[number];
+
+/** Server only: the order in which rows changed. Never synced. */
+export const syncLog = sqliteTable("sync_log", {
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id").notNull(),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Desk only: changes the server would not take, until dismissed. */
+export const syncRejections = sqliteTable("sync_rejections", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id").notNull(),
+  entity: text("entity").notNull(),
+  entityId: integer("entity_id").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: text("created_at").notNull(),
+});

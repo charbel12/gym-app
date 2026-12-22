@@ -44,7 +44,11 @@ import {
   updateMember,
   updatePlan,
 } from "@/data/mutations";
-import { flushDeskSync, runDeskSync } from "@/data/sync";
+import {
+  dismissSyncRejection,
+  flushDeskSync,
+  runDeskSync,
+} from "@/data/sync";
 import { isHostedProcess } from "@/db";
 import { requireActor, requireOwner } from "@/lib/permissions";
 
@@ -153,7 +157,16 @@ export async function setModeAction(formData: FormData) {
 export async function syncNowAction() {
   const actor = await requireActor();
   if ("error" in actor) return;
-  await runDeskSync(await getSyncToken());
+  await runDeskSync(await getSyncToken(), { force: true });
+  revalidateAll();
+}
+
+export async function dismissSyncRejectionAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return;
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id) || id < 1) return;
+  await dismissSyncRejection(id);
   revalidateAll();
 }
 

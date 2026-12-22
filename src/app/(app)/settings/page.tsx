@@ -7,11 +7,26 @@ import {
   ResetDeskPasswordForm,
 } from "@/components/settings/account-forms";
 import { getAppMode } from "@/data/context";
-import { getSyncStatus } from "@/data/sync";
+import { getSyncStatus, listSyncRejections } from "@/data/sync";
+import { dismissSyncRejectionAction } from "@/lib/actions";
+import { Button } from "@/components/ui/button";
 import { isHostedProcess } from "@/data/context";
 import { getHostedKind, hasTursoSecrets } from "@/db/hosted";
 import { getActor, isOwnerRole } from "@/lib/permissions";
 import { getSettings, listUsers } from "@/lib/queries";
+
+const RECORD_NAMES: Record<string, string> = {
+  settings: "Settings",
+  users: "Account",
+  members: "Member",
+  plans: "Plan",
+  subscriptions: "Subscription",
+  payments: "Payment",
+  products: "Product",
+  stock_moves: "Stock change",
+  sales: "Sale",
+  sale_items: "Sale line",
+};
 
 export default async function SettingsPage({
   searchParams,
@@ -27,6 +42,15 @@ export default async function SettingsPage({
   const owner = Boolean(actor && isOwnerRole(actor.role));
   const params = await searchParams;
   const users = mode === "cloud" && owner ? await listUsers() : [];
+  const rejections =
+    mode === "cloud" && !hosted ? await listSyncRejections() : [];
+  const lastSync = status.lastSyncAt
+    ? new Intl.DateTimeFormat("en-GB", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: settings.timezone,
+      }).format(new Date(status.lastSyncAt))
+    : "Never";
 
   return (
     <div>
@@ -163,17 +187,54 @@ export default async function SettingsPage({
               {status.lastError || status.message}
             </p>
           ) : null}
-          {status.pendingCount === 0 && status.state === "synced" ? (
-            <p className="mt-3 text-sm text-[var(--sc-subtle)]">
-              Outbox is empty. Local cache matches the last successful pull.
-            </p>
+          {!hosted ? (
+            <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              <div>
+                <dt className="text-xs text-[var(--sc-subtle)]">Last sync</dt>
+                <dd>{lastSync}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--sc-subtle)]">
+                  Waiting to send
+                </dt>
+                <dd>{status.pendingCount}</dd>
+              </div>
+            </dl>
           ) : null}
-          <p className="mt-3 text-xs text-[var(--sc-subtle)]">
-            Hosted driver: {getHostedKind()}
-            {hasTursoSecrets()
-              ? " (Turso)"
-              : " — TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are unset, so the mock hosted SQLite file is used."}
-          </p>
+          {rejections.length ? (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold">
+                Changes the server did not accept
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {rejections.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--sc-border)] pt-2 text-sm"
+                  >
+                    <span>
+                      {RECORD_NAMES[item.entity] ?? "Record"}: {item.reason}
+                    </span>
+                    <form action={dismissSyncRejectionAction}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <Button type="submit" variant="outline" size="sm">
+                        Dismiss
+                      </Button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <details className="mt-3 text-xs text-[var(--sc-subtle)]">
+            <summary className="cursor-pointer">Details</summary>
+            <p className="mt-2">
+              Hosted driver: {getHostedKind()}
+              {hasTursoSecrets()
+                ? " (Turso)"
+                : " — TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are unset, so the mock hosted SQLite file is used."}
+            </p>
+          </details>
         </section>
       ) : (
         <section className="border border-[var(--sc-border)] bg-white p-5">

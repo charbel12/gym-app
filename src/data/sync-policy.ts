@@ -10,7 +10,16 @@ import {
 } from "@/lib/password";
 import { withoutDeviceFields } from "./device-fields";
 import { qGet } from "./exec";
-import { applyChanges, TABLES, type SyncChange } from "./sync";
+import {
+  applyChange,
+  finishBatch,
+  isPermanent,
+  TABLES,
+  type PushResult,
+  type SyncChange,
+} from "./sync";
+import { logChange } from "./sync-log";
+import { withTransaction } from "./transaction";
 
 export type Rejection = { entity: string; entityId: number; reason: string };
 
@@ -86,6 +95,10 @@ async function judge(
     };
   }
   let payload = parsed.data as Record<string, unknown>;
+  // A device with a fast clock must not win every later conflict.
+  if (Date.parse(String(payload.updatedAt ?? "")) > Date.now()) {
+    payload.updatedAt = new Date().toISOString();
+  }
   if (payload.id !== change.entityId) return { reject: "Record id mismatch" };
   const desk = actor.role !== "owner";
 
@@ -156,44 +169,86 @@ async function judge(
   };
 }
 
-function isPermanent(error: unknown) {
-  const text = `${error} ${(error as Error)?.cause ?? ""}`;
-  return /outside gym|constraint/i.test(text);
+/** Send the server's version of a refused row back on the next pull. */
+async function resend(
+  db: AppDb,
+  entity: string,
+  entityId: number,
+  gymId: number,
+) {
+  const table = TABLES[entity as keyof typeof TABLES];
+  if (!table) return;
+  const row = await qGet(db.select().from(table).where(eq(table.id, entityId)));
+  if (!row) return;
+  if ("gymId" in row && row.gymId !== gymId) return;
+  await logChange(db, gymId, entity, entityId);
 }
 
 /**
- * Apply what a signed-in desk is allowed to change. A refused change is
- * reported and skipped, so one bad row never blocks the rest.
+ * Apply what a signed-in desk is allowed to change, as one transaction. A
+ * refused change is reported and skipped, so one bad row never blocks the rest.
+ * Sending the same changes twice changes nothing the second time.
  */
 export async function applyClientChanges(
   db: AppDb,
   changes: unknown[],
   actor: SyncActor,
 ) {
-  const rejected: Rejection[] = [];
-  for (const raw of changes) {
-    const shape = changeShape.safeParse(raw);
-    if (!shape.success) {
-      const loose = (raw ?? {}) as Partial<SyncChange>;
-      rejected.push({
-        entity: String(loose.entity),
-        entityId: Number(loose.entityId),
-        reason: "Invalid change",
-      });
-      continue;
-    }
-    const { entity, entityId } = shape.data;
-    const verdict = await judge(db, shape.data, actor);
-    if ("reject" in verdict) {
-      rejected.push({ entity, entityId, reason: verdict.reject });
-    } else if ("apply" in verdict) {
+  return withTransaction(async (tx) => {
+    const results: PushResult[] = [];
+    const stockTouched = new Set<number>();
+    let changed = false;
+
+    for (const raw of changes) {
+      const shape = changeShape.safeParse(raw);
+      if (!shape.success) {
+        const loose = (raw ?? {}) as Partial<SyncChange>;
+        results.push({
+          entity: String(loose.entity),
+          entityId: Number(loose.entityId),
+          status: "rejected",
+          reason: "Invalid change",
+        });
+        continue;
+      }
+      const { entity, entityId } = shape.data;
+      const refuse = async (reason: string) => {
+        results.push({ entity, entityId, status: "rejected", reason });
+        await resend(tx, entity, entityId, actor.gymId);
+      };
+
+      const verdict = await judge(tx, shape.data, actor);
+      if ("reject" in verdict) {
+        await refuse(verdict.reject);
+        continue;
+      }
+      if ("skip" in verdict) {
+        results.push({ entity, entityId, status: "applied" });
+        continue;
+      }
       try {
-        await applyChanges(db, [verdict.apply], actor.gymId);
+        const outcome = await applyChange(
+          tx,
+          verdict.apply,
+          actor.gymId,
+          stockTouched,
+        );
+        if (outcome !== "same") {
+          await logChange(tx, actor.gymId, entity, entityId);
+        }
+        changed ||= outcome === "applied";
+        results.push({
+          entity,
+          entityId,
+          status: outcome === "stale" ? "stale" : "applied",
+        });
       } catch (error) {
         if (!isPermanent(error)) throw error;
-        rejected.push({ entity, entityId, reason: "Conflicts with other data" });
+        await refuse("Conflicts with other data");
       }
     }
-  }
-  return rejected;
+
+    await finishBatch(tx, stockTouched, actor.gymId, changed);
+    return results;
+  }, db);
 }

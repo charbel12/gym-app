@@ -132,6 +132,21 @@ CREATE TABLE IF NOT EXISTS sync_outbox (
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS sync_log (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_rejections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sync_state (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL REFERENCES gyms(id),
@@ -193,6 +208,28 @@ FROM products p
 WHERE p.quantity_on_hand <> coalesce((SELECT sum(delta) FROM stock_moves m WHERE m.product_id = p.id), 0)
 `;
 
+/**
+ * On a server with no change log yet, number every existing row, parents first.
+ */
+const SYNC_LOG_BACKFILL_SQL = `
+INSERT INTO sync_log (gym_id, entity, entity_id, created_at)
+SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
+  SELECT 0 AS rank, id AS gym_id, 'gyms' AS entity, id FROM gyms
+  UNION ALL SELECT 1, gym_id, 'settings', id FROM settings
+  UNION ALL SELECT 2, gym_id, 'users', id FROM users
+  UNION ALL SELECT 3, gym_id, 'members', id FROM members
+  UNION ALL SELECT 4, gym_id, 'plans', id FROM plans
+  UNION ALL SELECT 5, gym_id, 'subscriptions', id FROM subscriptions
+  UNION ALL SELECT 6, gym_id, 'payments', id FROM payments
+  UNION ALL SELECT 7, gym_id, 'products', id FROM products
+  UNION ALL SELECT 8, gym_id, 'stock_moves', id FROM stock_moves
+  UNION ALL SELECT 9, gym_id, 'sales', id FROM sales
+  UNION ALL SELECT 10, gym_id, 'sale_items', id FROM sale_items
+)
+WHERE NOT EXISTS (SELECT 1 FROM sync_log)
+ORDER BY rank, id
+`;
+
 /** Runs after ALTERS: old databases have no `gym_id` until then. */
 const INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS members_gym_name ON members (gym_id, full_name);
@@ -203,6 +240,7 @@ CREATE INDEX IF NOT EXISTS payments_member ON payments (member_id, paid_at);
 CREATE INDEX IF NOT EXISTS sales_gym_sold ON sales (gym_id, sold_at);
 CREATE INDEX IF NOT EXISTS sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (product_id);
+CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;
 
 function columnNames(sqlite: Database.Database, table: string) {
@@ -311,3 +349,4 @@ export const MIGRATE_ALTERS = ALTERS;
 export const MIGRATE_INDEXES = INDEX_SQL;
 export const MIGRATE_BASE_ROWS = BASE_ROWS_SQL;
 export const MIGRATE_OPENING_STOCK = OPENING_STOCK_SQL;
+export const MIGRATE_SYNC_LOG = SYNC_LOG_BACKFILL_SQL;

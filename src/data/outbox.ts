@@ -2,7 +2,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { AppDb } from "@/db";
 import { getLocalDb } from "@/db/local";
 import { syncOutbox, syncState } from "@/db/schema";
-import { currentGymId, isDeskCloud } from "./context";
+import { currentGymId, isDeskCloud, isHostedProcess } from "./context";
+import { logChange } from "./sync-log";
 import { withoutDeviceFields } from "./device-fields";
 import { qAll, qGet, qRun } from "./exec";
 import { withTransaction } from "./transaction";
@@ -19,8 +20,10 @@ export async function enqueueOutbox(
   payload: unknown,
   op: "upsert" | "delete" = "upsert",
 ) {
-  if (!(await isDeskCloud())) return;
   const gymId = currentGymId();
+  // The hosted app has no outbox: its writes go straight into the change log.
+  if (isHostedProcess()) return logChange(db, gymId, entity, entityId);
+  if (!(await isDeskCloud())) return;
   await qRun(
     db.insert(syncOutbox).values({
       gymId,
@@ -64,7 +67,8 @@ export async function listOutbox() {
     db
       .select()
       .from(syncOutbox)
-      .where(eq(syncOutbox.gymId, currentGymId())),
+      .where(eq(syncOutbox.gymId, currentGymId()))
+      .orderBy(syncOutbox.id),
   );
 }
 

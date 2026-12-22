@@ -10,6 +10,7 @@ import {
   getAppMode,
   readSettingsRow,
 } from "@/data/context";
+import { logChange } from "@/data/sync-log";
 import { newRowId } from "@/data/ids";
 import { qGet, qRun } from "@/data/exec";
 import { withTransaction } from "@/data/transaction";
@@ -203,10 +204,11 @@ async function ensureHostedOwner(db: AppDb) {
   if (accounts.some((u) => u.email === email)) return;
   const ts = new Date().toISOString();
   const passwordHash = await hashPassword(password);
+  const id = newRowId();
   await withTransaction(async (tx) => {
     await qRun(
       tx.insert(users).values({
-        id: newRowId(),
+        id,
         gymId: currentGymId(),
         email,
         passwordHash,
@@ -215,6 +217,7 @@ async function ensureHostedOwner(db: AppDb) {
         updatedAt: ts,
       }),
     );
+    await logChange(tx, currentGymId(), "users", id);
   }, db);
 }
 

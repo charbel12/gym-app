@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Cloud sign-in required" }, { status: 401 });
   }
 
-  let body: { changes?: unknown; cursor?: unknown };
+  let body: { protocol?: unknown; changes?: unknown; cursor?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -37,21 +37,34 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rejected = await applyClientChanges(
+    const results = await applyClientChanges(
       hosted,
       Array.isArray(body?.changes) ? body.changes : [],
       session,
     );
-    const pulled = await collectChangesSince(
+    const paged = body?.protocol === 2;
+    let pulled = await collectChangesSince(
       typeof body?.cursor === "string" ? body.cursor : null,
       session.gymId,
     );
+    // An older desk cannot ask for further pages, so it gets everything at once
+    // and no cursor to resume from.
+    if (!paged) {
+      const changes = pulled.changes;
+      while (pulled.hasMore) {
+        pulled = await collectChangesSince(pulled.cursor, session.gymId);
+        changes.push(...pulled.changes);
+      }
+      pulled = { changes, cursor: "", hasMore: false };
+    }
     return NextResponse.json({
       ok: true,
       hosted: isHostedProcess(),
       changes: pulled.changes,
-      cursor: pulled.cursor,
-      rejected,
+      cursor: pulled.cursor || null,
+      hasMore: pulled.hasMore,
+      results,
+      rejected: results.filter((r) => r.status === "rejected"),
     });
   } catch (error) {
     console.error("Sync failed:", error);

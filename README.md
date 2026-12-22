@@ -32,7 +32,7 @@ Local mode does not need Turso, a cloud URL, or a network.
 
 ## Cloud
 
-Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes. Pages never wait for the network: the desk syncs in the background after each write, every minute, and when the connection returns.
+Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes. Pages never wait for the network: the desk syncs in the background after each write, every minute, and when the connection returns. The server numbers every change, so a desk that reconnects late misses nothing. After a failed sync, automatic retries wait 1, 2, 5 and then 15 minutes; **Sync now** does not wait. A change the server refuses is listed in Settings. When updating, deploy the server before the desks.
 
 1. In the desk app, choose **Cloud** (sidebar or Settings). You will be signed out.
 2. Sign in with a gym user. With `SPRING_CLUB_CLOUD_URL` set, the desk signs in on the server; offline, accounts that have signed in on that PC before still work. Without a server URL, a new desk asks you to create the owner.
