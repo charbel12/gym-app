@@ -17,6 +17,10 @@ import {
   subscriptions,
   syncLog,
   syncRejections,
+  bookings,
+  classSessions,
+  classTypes,
+  coaches,
   checkIns,
   dayClosings,
   cashExchanges,
@@ -47,6 +51,10 @@ export async function seedDatabase() {
   await db.delete(syncRejections).run();
   // An empty log is rebuilt from the new rows when the server next starts.
   await db.delete(syncLog).run();
+  await db.delete(bookings).run();
+  await db.delete(classSessions).run();
+  await db.delete(classTypes).run();
+  await db.delete(coaches).run();
   await db.delete(checkIns).run();
   await db.delete(dayClosings).run();
   await db.delete(cashExchanges).run();
@@ -253,6 +261,7 @@ export async function seedDatabase() {
         gymId,
         memberId: leila.id,
         planId: classPack.id,
+        creditsTotal: 10,
         status: "active",
         startDate: day(subDays(now, 20)),
         endDate: day(addDays(now, 40)),

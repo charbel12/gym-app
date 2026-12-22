@@ -1,6 +1,10 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, gte, inArray, lt } from "drizzle-orm";
 import { getOperationalDb, type AppDb } from "@/db";
 import {
+  bookings,
+  classSessions,
+  classTypes,
+  coaches,
   checkIns,
   cashExchanges,
   dayClosings,
@@ -22,7 +26,19 @@ import {
 } from "@/db/schema";
 import { audit, LOCAL_ACTOR, type AuditActor } from "./audit";
 import { cashDay } from "./cash";
-import { findForCheckIn, judgeEntry, recentCheckIn } from "./check-in";
+import {
+  bookingsToday,
+  findForCheckIn,
+  judgeEntry,
+  recentCheckIn,
+} from "./check-in";
+import { creditsUsed } from "./credits";
+import {
+  CLASS_COLORS,
+  FREE_CANCEL_HOURS,
+  HOLDS_PLACE,
+  type BookingStatus,
+} from "@/lib/classes";
 import { newCheckInCode } from "@/lib/check-in-code";
 import { currentGymId, readSettingsRow } from "./context";
 import { qAll, qGet, qRun } from "./exec";
@@ -43,8 +59,10 @@ import {
 } from "./validation";
 import {
   addDays,
+  gymDayRange,
   daysBetween,
   gymDate,
+  gymInstant,
   gymToday,
   isDate,
 } from "@/lib/dates";
@@ -1556,6 +1574,7 @@ export async function checkIn(
   actor: AuditActor = LOCAL_ACTOR,
 ) {
   const now = await today();
+  const { timezone } = await getSettings();
   return mutate(async (db) => {
     const value = input.value?.trim() ?? "";
     let member: typeof members.$inferSelect;
@@ -1578,7 +1597,13 @@ export async function checkIn(
       member = found[0];
     }
 
-    const entry = await judgeEntry(db, member, now);
+    const classes = await bookingsToday(db, member.id, now, timezone);
+    const entry = await judgeEntry(
+      db,
+      member,
+      now,
+      classes[0]?.subscriptionId ?? null,
+    );
     const owes = await balanceOf(db, member.id);
     const reason = input.reason?.trim().slice(0, 200) || null;
     const notes: string[] = [];
@@ -1610,7 +1635,9 @@ export async function checkIn(
       };
     }
 
-    const creditUsed = !entry.refusal && entry.creditsLeft !== null;
+    // The booking paid for today, so the visit does not pay again.
+    const creditUsed =
+      !classes.length && !entry.refusal && entry.creditsLeft !== null;
     const ts = nowIso();
     const row = await db
       .insert(checkIns)
@@ -1630,6 +1657,8 @@ export async function checkIn(
       .returning()
       .get();
     await afterWrite(db, "check_ins", row);
+    const waiting = classes.find((c) => c.status === "booked");
+    if (waiting) await setBooking(db, waiting.id, { status: "attended" });
     if (entry.refusal) {
       // Ordinary entries are their own record; an exception is also logged.
       await audit(db, actor, "checkin.override", "members", member.id, `Let ${member.fullName} in although ${entry.refusal.toLowerCase()}: ${reason}`);
@@ -1655,7 +1684,7 @@ export async function checkIn(
       );
     }
     if (entry.creditsLeft !== null) {
-      notes.push(`Classes left: ${entry.creditsLeft - 1}`);
+      notes.push(`Classes left: ${entry.creditsLeft - (creditUsed ? 1 : 0)}`);
     }
     return {
       ok: true as const,
@@ -1685,6 +1714,443 @@ export async function replaceCheckInCode(
     );
     await afterWrite(db, "members", await requireMember(db, member.id));
     await audit(db, actor, "member.code", "members", member.id, `New card code for ${member.fullName}`);
+    return { ok: true as const };
+  });
+}
+
+// ---- classes
+
+async function requireRow<T>(row: T | undefined, what: string) {
+  if (!row) throw new UserError(`${what} not found`);
+  return row;
+}
+
+const sessionById = async (db: AppDb, id: number) =>
+  requireRow(
+    await qGet(
+      db
+        .select()
+        .from(classSessions)
+        .where(
+          and(
+            eq(classSessions.id, id),
+            eq(classSessions.gymId, currentGymId()),
+          ),
+        ),
+    ),
+    "Class",
+  );
+
+const bookingById = async (db: AppDb, id: number) =>
+  requireRow(
+    await qGet(
+      db
+        .select()
+        .from(bookings)
+        .where(and(eq(bookings.id, id), eq(bookings.gymId, currentGymId()))),
+    ),
+    "Booking",
+  );
+
+async function setBooking(
+  db: AppDb,
+  id: number,
+  values: Partial<typeof bookings.$inferInsert>,
+) {
+  await qRun(
+    db
+      .update(bookings)
+      .set({ ...values, updatedAt: nowIso() })
+      .where(eq(bookings.id, id)),
+  );
+  await afterWrite(db, "bookings", await bookingById(db, id));
+}
+
+function ownerOnly(actor: AuditActor) {
+  if (actor.role === "desk") throw new UserError("Only an owner can do this");
+}
+
+const whole = (value: unknown, name: string, max: number) => {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > max) {
+    throw new UserError(`${name} must be a whole number from 1 to ${max}`);
+  }
+  return n;
+};
+
+/** Add a coach, or change one when `id` is given. */
+export async function saveCoach(
+  input: { id?: number; name: string; phone?: string; active?: boolean },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    ownerOnly(actor);
+    const name = input.name.trim().slice(0, 100);
+    if (!name) throw new UserError("Enter a name");
+    const ts = nowIso();
+    const values = {
+      name,
+      phone: input.phone?.trim() || null,
+      active: input.active ?? true,
+      updatedAt: ts,
+    };
+    const id = input.id || newRowId();
+    if (input.id) {
+      await qRun(db.update(coaches).set(values).where(eq(coaches.id, id)));
+    } else {
+      await qRun(
+        db
+          .insert(coaches)
+          .values({ id, gymId: currentGymId(), createdAt: ts, ...values }),
+      );
+    }
+    const row = await requireRow(
+      await qGet(db.select().from(coaches).where(eq(coaches.id, id))),
+      "Coach",
+    );
+    await afterWrite(db, "coaches", row);
+    await audit(db, actor, "coach.save", "coaches", id, `Saved coach ${name}`);
+    return { ok: true as const };
+  });
+}
+
+export async function saveClassType(
+  input: {
+    id?: number;
+    name: string;
+    durationMinutes: unknown;
+    capacity: unknown;
+    color?: string;
+    active?: boolean;
+  },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    ownerOnly(actor);
+    const name = input.name.trim().slice(0, 100);
+    if (!name) throw new UserError("Enter a name");
+    const ts = nowIso();
+    const values = {
+      name,
+      durationMinutes: whole(input.durationMinutes, "Minutes", 600),
+      capacity: whole(input.capacity, "Places", 500),
+      color:
+        input.color && input.color in CLASS_COLORS ? input.color : "brand",
+      active: input.active ?? true,
+      updatedAt: ts,
+    };
+    const id = input.id || newRowId();
+    if (input.id) {
+      await qRun(db.update(classTypes).set(values).where(eq(classTypes.id, id)));
+    } else {
+      await qRun(
+        db
+          .insert(classTypes)
+          .values({ id, gymId: currentGymId(), createdAt: ts, ...values }),
+      );
+    }
+    const row = await requireRow(
+      await qGet(db.select().from(classTypes).where(eq(classTypes.id, id))),
+      "Class type",
+    );
+    await afterWrite(db, "class_types", row);
+    await audit(db, actor, "classtype.save", "class_types", id, `Saved class ${name}`);
+    return { ok: true as const };
+  });
+}
+
+/** One class, or the same local time every week for `weeks` weeks. */
+export async function scheduleClass(
+  input: {
+    classTypeId: number;
+    coachId?: number;
+    date: string;
+    time: string;
+    weeks?: unknown;
+  },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const { timezone } = await getSettings();
+  return mutate(async (db) => {
+    ownerOnly(actor);
+    if (!isDate(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) {
+      throw new UserError("Choose a date and time");
+    }
+    const weeks = whole(input.weeks ?? 1, "Weeks", 52);
+    const type = await requireRow(
+      await qGet(
+        db.select().from(classTypes).where(eq(classTypes.id, input.classTypeId)),
+      ),
+      "Class type",
+    );
+    const ts = nowIso();
+    for (let week = 0; week < weeks; week++) {
+      const startsAt = gymInstant(
+        addDays(input.date, 7 * week),
+        input.time,
+        timezone,
+      );
+      const row = await db
+        .insert(classSessions)
+        .values({
+          id: newRowId(),
+          gymId: currentGymId(),
+          classTypeId: type.id,
+          coachId: input.coachId || null,
+          startsAt,
+          endsAt: new Date(
+            Date.parse(startsAt) + type.durationMinutes * 60_000,
+          ).toISOString(),
+          capacity: type.capacity,
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .returning()
+        .get();
+      await afterWrite(db, "class_sessions", row);
+    }
+    await audit(db, actor, "class.schedule", "class_types", type.id, `Scheduled ${type.name} on ${input.date} at ${input.time}${weeks > 1 ? ` for ${weeks} weeks` : ""}`);
+    return { ok: true as const };
+  });
+}
+
+export async function cancelClass(
+  sessionId: number,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    ownerOnly(actor);
+    const session = await sessionById(db, sessionId);
+    if (session.cancelledAt) throw new UserError("Already cancelled");
+    const ts = nowIso();
+    await qRun(
+      db
+        .update(classSessions)
+        .set({ cancelledAt: ts, updatedAt: ts })
+        .where(eq(classSessions.id, session.id)),
+    );
+    await afterWrite(db, "class_sessions", await sessionById(db, session.id));
+    await audit(db, actor, "class.cancel", "class_sessions", session.id, `Cancelled a class of ${session.startsAt.slice(0, 10)}`);
+    return { ok: true as const };
+  });
+}
+
+/**
+ * The subscription a class would be taken on: valid on the day of the class,
+ * with a credit to spare. `refusal` explains why there is none.
+ */
+async function classEntitlement(
+  db: AppDb,
+  member: typeof members.$inferSelect,
+  day: string,
+) {
+  const subs = await qAll(
+    db
+      .select()
+      .from(subscriptions)
+      .where(eq(subscriptions.memberId, member.id))
+      .orderBy(subscriptions.endDate),
+  );
+  const live = subs.filter((s) => s.status === "active");
+  const covering = live.filter((s) => s.startDate <= day && s.endDate >= day);
+  const used = await creditsUsed(
+    db,
+    covering.map((s) => s.id),
+  );
+  const chosen =
+    covering.find((s) => s.creditsTotal === null) ??
+    covering.find((s) => s.creditsTotal! - (used.get(s.id) ?? 0) > 0);
+  const lastEnd = live.at(-1)?.endDate;
+  const refusal =
+    member.status === "paused"
+      ? "This member is paused"
+      : chosen
+        ? null
+        : covering.length
+          ? "No classes left"
+          : lastEnd && lastEnd < day
+            ? `The membership ends on ${lastEnd}, before this class`
+            : "No membership covers the day of this class";
+  return { chosen: chosen ?? null, refusal };
+}
+
+/**
+ * How a place is paid for. A visit already charged today stands in for the
+ * first class of the day, so a credit is never taken twice.
+ */
+async function payForPlace(
+  db: AppDb,
+  member: typeof members.$inferSelect,
+  session: typeof classSessions.$inferSelect,
+  reason: string | null,
+) {
+  const { timezone } = await getSettings();
+  const day = gymDate(session.startsAt, timezone);
+  if (day === (await today())) {
+    const { start, end } = gymDayRange(day, timezone);
+    const visit = await qGet(
+      db
+        .select()
+        .from(checkIns)
+        .where(
+          and(
+            eq(checkIns.memberId, member.id),
+            eq(checkIns.creditUsed, true),
+            gte(checkIns.checkedInAt, start),
+            lt(checkIns.checkedInAt, end),
+          ),
+        ),
+    );
+    if (visit && !(await bookingsToday(db, member.id, day, timezone)).length) {
+      return {
+        subscriptionId: visit.subscriptionId,
+        creditUsed: false,
+        status: "attended" as const,
+      };
+    }
+  }
+  const { chosen, refusal } = await classEntitlement(db, member, day);
+  if (refusal && !reason) throw new UserError(refusal);
+  return {
+    subscriptionId: chosen?.id ?? null,
+    creditUsed: !refusal && chosen!.creditsTotal !== null,
+    status: "booked" as const,
+    override: refusal,
+  };
+}
+
+async function placesTaken(db: AppDb, sessionId: number) {
+  const row = await qGet(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.sessionId, sessionId),
+          inArray(bookings.status, HOLDS_PLACE),
+        ),
+      ),
+  );
+  return row?.n ?? 0;
+}
+
+export async function bookClass(
+  input: { sessionId: number; memberId: number; reason?: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    const session = await sessionById(db, input.sessionId);
+    if (session.cancelledAt) throw new UserError("This class was cancelled");
+    const member = await requireMember(db, input.memberId);
+    const already = await qGet(
+      db
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.sessionId, session.id),
+            eq(bookings.memberId, member.id),
+            sql`${bookings.status} <> 'cancelled'`,
+          ),
+        ),
+    );
+    if (already) throw new UserError(`${member.fullName} is already on the list`);
+    const reason = input.reason?.trim().slice(0, 200) || null;
+    const full = (await placesTaken(db, session.id)) >= session.capacity;
+    let place = {
+      subscriptionId: null as number | null,
+      creditUsed: false,
+      status: "waitlist" as BookingStatus,
+      override: null as string | null | undefined,
+    };
+    // Waiting costs nothing; the membership is checked so as not to mislead.
+    if (full) {
+      const { timezone } = await getSettings();
+      const { chosen, refusal } = await classEntitlement(
+        db,
+        member,
+        gymDate(session.startsAt, timezone),
+      );
+      if (refusal && !reason) throw new UserError(refusal);
+      place.subscriptionId = chosen?.id ?? null;
+    } else {
+      place = { override: null, ...(await payForPlace(db, member, session, reason)) };
+    }
+    const ts = nowIso();
+    const row = await db
+      .insert(bookings)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        sessionId: session.id,
+        memberId: member.id,
+        subscriptionId: place.subscriptionId,
+        status: place.status,
+        creditUsed: place.creditUsed,
+        bookedAt: ts,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "bookings", row);
+    await audit(db, actor, "class.book", "members", member.id, `${full ? "Put on the waiting list" : "Booked"} ${member.fullName}${place.override ? ` although: ${place.override} (${reason})` : ""}`);
+    return { ok: true as const, waitlisted: full };
+  });
+}
+
+/** Staff confirm the person suggested when a place opens. */
+export async function confirmWaiting(
+  input: { bookingId: number; reason?: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    const booking = await bookingById(db, input.bookingId);
+    if (booking.status !== "waitlist") throw new UserError("Not waiting");
+    const session = await sessionById(db, booking.sessionId);
+    if (session.cancelledAt) throw new UserError("This class was cancelled");
+    if ((await placesTaken(db, session.id)) >= session.capacity) {
+      throw new UserError("The class is full");
+    }
+    const member = await requireMember(db, booking.memberId);
+    const { subscriptionId, creditUsed, status } = await payForPlace(
+      db,
+      member,
+      session,
+      input.reason?.trim() || null,
+    );
+    await setBooking(db, booking.id, { subscriptionId, creditUsed, status });
+    await audit(db, actor, "class.book", "members", member.id, `Gave ${member.fullName} a place from the waiting list`);
+    return { ok: true as const };
+  });
+}
+
+export async function updateBooking(
+  input: { bookingId: number; status: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    const booking = await bookingById(db, input.bookingId);
+    const status = input.status as BookingStatus;
+    if (!["attended", "no_show", "cancelled"].includes(status)) {
+      throw new UserError("Unknown change");
+    }
+    if (booking.status === "cancelled") {
+      throw new UserError("This booking was cancelled");
+    }
+    if (booking.status === "waitlist" && status !== "cancelled") {
+      throw new UserError("This member does not have a place yet");
+    }
+    const session = await sessionById(db, booking.sessionId);
+    // In time, the credit comes back; late or missed, it is gone.
+    const inTime =
+      Date.parse(session.startsAt) - Date.now() >=
+      FREE_CANCEL_HOURS * 3_600_000;
+    const creditUsed =
+      status === "cancelled" && inTime ? false : booking.creditUsed;
+    await setBooking(db, booking.id, { status, creditUsed });
+    const member = await requireMember(db, booking.memberId);
+    await audit(db, actor, "class.attendance", "members", member.id, `${member.fullName}: ${status === "cancelled" ? (inTime ? "cancelled a class" : "cancelled a class late") : status === "attended" ? "attended a class" : "missed a class"}`);
     return { ok: true as const };
   });
 }

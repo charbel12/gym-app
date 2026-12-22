@@ -59,3 +59,18 @@ export function gymDayRange(date: string, timeZone?: string | null) {
   const tz = zone(timeZone);
   return { start: startOfDay(date, tz), end: startOfDay(addDays(date, 1), tz) };
 }
+
+/**
+ * The instant a wall clock in the gym shows `date` and `HH:mm`. Used for class
+ * times, which stay at the same local hour across clock changes.
+ */
+export function gymInstant(
+  date: string,
+  time: string,
+  timeZone?: string | null,
+) {
+  const tz = zone(timeZone);
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  const guess = wall - tzOffset(tz, new Date(wall)) * 60_000;
+  return new Date(wall - tzOffset(tz, new Date(guess)) * 60_000).toISOString();
+}

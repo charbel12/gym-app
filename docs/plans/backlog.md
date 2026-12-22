@@ -32,3 +32,5 @@ Add unrelated problems here, with the file and a short description.
 - A day's closing id is its date alone, so a second gym in the same database would collide; include the gym id before there is a second gym.
 - Receipts print through the browser's print window; direct receipt-printer support is not built.
 - Check-in by camera and member self-service are not built.
+- Members cannot book for themselves.
+- A changed desk app could sync a booking with its credit flag cleared; the server checks duplicates and roles, not the cancellation window.

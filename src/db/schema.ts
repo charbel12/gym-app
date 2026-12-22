@@ -391,6 +391,74 @@ export const checkIns = sqliteTable("check_ins", {
   updatedAt: text("updated_at").notNull().default(""),
 });
 
+export const coaches = sqliteTable("coaches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const classTypes = sqliteTable("class_types", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  name: text("name").notNull(),
+  durationMinutes: integer("duration_minutes").notNull(),
+  capacity: integer("capacity").notNull(),
+  color: text("color").notNull().default("brand"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const classSessions = sqliteTable("class_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  classTypeId: integer("class_type_id")
+    .notNull()
+    .references(() => classTypes.id),
+  coachId: integer("coach_id").references(() => coaches.id),
+  startsAt: text("starts_at").notNull(),
+  endsAt: text("ends_at").notNull(),
+  capacity: integer("capacity").notNull(),
+  cancelledAt: text("cancelled_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+export const bookings = sqliteTable("bookings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  sessionId: integer("session_id")
+    .notNull()
+    .references(() => classSessions.id),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id),
+  subscriptionId: integer("subscription_id"),
+  status: text("status", {
+    enum: ["booked", "waitlist", "attended", "no_show", "cancelled"],
+  }).notNull(),
+  creditUsed: integer("credit_used", { mode: "boolean" }).notNull(),
+  bookedAt: text("booked_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
 export const syncOutbox = sqliteTable("sync_outbox", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymId: integer("gym_id")
@@ -444,6 +512,10 @@ export const BUSINESS_TABLES = [
   "day_closings",
   "cash_exchanges",
   "check_ins",
+  "coaches",
+  "class_types",
+  "class_sessions",
+  "bookings",
   "users",
 ] as const;
 

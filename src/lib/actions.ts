@@ -30,6 +30,13 @@ import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
   addExpense,
   adjustStock,
+  bookClass,
+  cancelClass,
+  confirmWaiting,
+  saveClassType,
+  saveCoach,
+  scheduleClass,
+  updateBooking,
   checkIn,
   replaceCheckInCode,
   noteActivity,
@@ -713,4 +720,104 @@ export async function replaceCodeAction(formData: FormData) {
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
+}
+
+/** Run a class change for whoever is signed in; the data layer checks the role. */
+async function classAction<Result extends object>(
+  work: (actor: ReturnType<typeof who>) => Promise<Result>,
+) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await work(who(actor));
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+const text = (formData: FormData, name: string) =>
+  String(formData.get(name) || "");
+const id = (formData: FormData, name: string) =>
+  Number(formData.get(name)) || 0;
+
+export async function saveCoachAction(formData: FormData) {
+  return classAction((actor) =>
+    saveCoach(
+      {
+        id: id(formData, "id") || undefined,
+        name: text(formData, "name"),
+        phone: text(formData, "phone"),
+        active: formData.get("active") !== null,
+      },
+      actor,
+    ),
+  );
+}
+
+export async function saveClassTypeAction(formData: FormData) {
+  return classAction((actor) =>
+    saveClassType(
+      {
+        id: id(formData, "id") || undefined,
+        name: text(formData, "name"),
+        durationMinutes: formData.get("durationMinutes"),
+        capacity: formData.get("capacity"),
+        color: text(formData, "color"),
+        active: formData.get("active") !== null,
+      },
+      actor,
+    ),
+  );
+}
+
+export async function scheduleClassAction(formData: FormData) {
+  return classAction((actor) =>
+    scheduleClass(
+      {
+        classTypeId: id(formData, "classTypeId"),
+        coachId: id(formData, "coachId") || undefined,
+        date: text(formData, "date"),
+        time: text(formData, "time"),
+        weeks: formData.get("weeks") || 1,
+      },
+      actor,
+    ),
+  );
+}
+
+export async function cancelClassAction(formData: FormData) {
+  return classAction((actor) => cancelClass(id(formData, "sessionId"), actor));
+}
+
+export async function bookClassAction(formData: FormData) {
+  return classAction((actor) =>
+    bookClass(
+      {
+        sessionId: id(formData, "sessionId"),
+        memberId: id(formData, "memberId"),
+        reason: text(formData, "reason"),
+      },
+      actor,
+    ),
+  );
+}
+
+export async function confirmWaitingAction(formData: FormData) {
+  return classAction((actor) =>
+    confirmWaiting(
+      { bookingId: id(formData, "bookingId"), reason: text(formData, "reason") },
+      actor,
+    ),
+  );
+}
+
+export async function updateBookingAction(formData: FormData) {
+  return classAction((actor) =>
+    updateBooking(
+      {
+        bookingId: id(formData, "bookingId"),
+        status: text(formData, "status"),
+      },
+      actor,
+    ),
+  );
 }

@@ -29,6 +29,10 @@ import {
   dayClosings,
   cashExchanges,
   checkIns,
+  coaches,
+  classTypes,
+  classSessions,
+  bookings,
 } from "@/db/schema";
 import {
   cloudServerUrl,
@@ -99,6 +103,10 @@ export const TABLES = {
   day_closings: dayClosings,
   cash_exchanges: cashExchanges,
   check_ins: checkIns,
+  coaches,
+  class_types: classTypes,
+  class_sessions: classSessions,
+  bookings,
 } as const;
 
 function tableFor(entity: string) {

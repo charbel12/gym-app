@@ -1,8 +1,15 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { AppDb } from "@/db";
-import { checkIns, members, plans, subscriptions } from "@/db/schema";
+import {
+  bookings,
+  checkIns,
+  classSessions,
+  members,
+  plans,
+  subscriptions,
+} from "@/db/schema";
 import { looksLikeCode } from "@/lib/check-in-code";
-import { daysBetween } from "@/lib/dates";
+import { daysBetween, gymDayRange } from "@/lib/dates";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
 import { creditsUsed } from "./credits";
 import { currentGymId } from "./context";
@@ -37,11 +44,45 @@ export async function findForCheckIn(db: AppDb, value: string) {
   );
 }
 
-/** Whether this member may enter today, and on which subscription. */
+/** This member's places in today's classes, earliest first. */
+export async function bookingsToday(
+  db: AppDb,
+  memberId: number,
+  today: string,
+  timezone: string,
+) {
+  const { start, end } = gymDayRange(today, timezone);
+  return qAll(
+    db
+      .select({
+        id: bookings.id,
+        status: bookings.status,
+        subscriptionId: bookings.subscriptionId,
+      })
+      .from(bookings)
+      .innerJoin(classSessions, eq(bookings.sessionId, classSessions.id))
+      .where(
+        and(
+          eq(bookings.memberId, memberId),
+          inArray(bookings.status, ["booked", "attended"]),
+          isNull(classSessions.cancelledAt),
+          gte(classSessions.startsAt, start),
+          lt(classSessions.startsAt, end),
+        ),
+      )
+      .orderBy(asc(classSessions.startsAt)),
+  );
+}
+
+/**
+ * Whether this member may enter today, and on which subscription. A booking
+ * for today has already paid, even if it took the last credit.
+ */
 export async function judgeEntry(
   db: AppDb,
   member: typeof members.$inferSelect,
   today: string,
+  paidFor: number | null = null,
 ) {
   const subs = await qAll(
     db
@@ -72,6 +113,7 @@ export async function judgeEntry(
   );
   // Unlimited first, so that a class pack is not used up needlessly.
   const chosen =
+    valid.find((s) => s.id === paidFor) ??
     valid.find((s) => s.creditsTotal === null) ??
     valid.filter((s) => left(s)! > 0).at(-1);
 

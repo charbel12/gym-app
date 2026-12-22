@@ -12,7 +12,7 @@ import { CODE_ALPHABET, CODE_LENGTH } from "../lib/check-in-code";
  * migration: it triggers a backup first, and stops an older app from
  * restoring a newer file.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS gyms (
@@ -241,6 +241,50 @@ CREATE TABLE IF NOT EXISTS check_ins (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS coaches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  name TEXT NOT NULL,
+  phone TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS class_types (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  name TEXT NOT NULL,
+  duration_minutes INTEGER NOT NULL,
+  capacity INTEGER NOT NULL,
+  color TEXT NOT NULL DEFAULT 'brand',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS class_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  class_type_id INTEGER NOT NULL REFERENCES class_types(id),
+  coach_id INTEGER REFERENCES coaches(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  capacity INTEGER NOT NULL,
+  cancelled_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS bookings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  session_id INTEGER NOT NULL REFERENCES class_sessions(id),
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  subscription_id INTEGER,
+  status TEXT NOT NULL,
+  credit_used INTEGER NOT NULL,
+  booked_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
@@ -396,6 +440,33 @@ FROM members WHERE check_in_code IS NULL
 `;
 
 /**
+ * The coaches once kept as "A|B|C" in the settings become rows. The id comes
+ * from the position, so every device makes the same ones, and they are dated
+ * 1970 so that any later edit wins.
+ */
+const COACH_BACKFILL_SQL = `
+INSERT OR IGNORE INTO coaches (id, gym_id, name, active, created_at, updated_at)
+WITH RECURSIVE split(gym_id, position, name, rest) AS (
+  SELECT gym_id, 0, '', coaches || '|' FROM settings
+  UNION ALL
+  SELECT gym_id, position + 1,
+    trim(substr(rest, 1, instr(rest, '|') - 1)), substr(rest, instr(rest, '|') + 1)
+  FROM split WHERE rest <> ''
+)
+SELECT 562949953421312 + position, gym_id, name, 1,
+  '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:00.000Z'
+FROM split WHERE name <> ''
+`;
+
+/** Server only. */
+const COACH_LOG_SQL = `
+INSERT INTO sync_log (gym_id, entity, entity_id, created_at)
+SELECT c.gym_id, 'coaches', c.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM coaches c
+WHERE NOT EXISTS (SELECT 1 FROM sync_log l WHERE l.entity = 'coaches' AND l.entity_id = c.id)
+`;
+
+/**
  * On a server with no change log yet, number every existing row, parents first.
  */
 const SYNC_LOG_BACKFILL_SQL = `
@@ -421,6 +492,10 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 16, gym_id, 'day_closings', id FROM day_closings
   UNION ALL SELECT 17, gym_id, 'cash_exchanges', id FROM cash_exchanges
   UNION ALL SELECT 18, gym_id, 'check_ins', id FROM check_ins
+  UNION ALL SELECT 19, gym_id, 'coaches', id FROM coaches
+  UNION ALL SELECT 20, gym_id, 'class_types', id FROM class_types
+  UNION ALL SELECT 21, gym_id, 'class_sessions', id FROM class_sessions
+  UNION ALL SELECT 22, gym_id, 'bookings', id FROM bookings
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -450,6 +525,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS members_code ON members (gym_id, check_in_code
 CREATE INDEX IF NOT EXISTS check_ins_member ON check_ins (member_id, checked_in_at);
 CREATE INDEX IF NOT EXISTS check_ins_gym_at ON check_ins (gym_id, checked_in_at);
 CREATE INDEX IF NOT EXISTS check_ins_credit ON check_ins (subscription_id) WHERE credit_used = 1;
+CREATE INDEX IF NOT EXISTS sessions_gym_at ON class_sessions (gym_id, starts_at);
+CREATE INDEX IF NOT EXISTS bookings_session ON bookings (session_id);
+CREATE INDEX IF NOT EXISTS bookings_member ON bookings (member_id);
+CREATE INDEX IF NOT EXISTS bookings_credit ON bookings (subscription_id) WHERE credit_used = 1;
 CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;
@@ -546,6 +625,7 @@ export function migrateSqlite(
     normaliseTimestamps(sqlite);
     sqlite.exec(OPENING_STOCK_SQL);
     sqlite.exec(CHARGE_BACKFILL_SQL);
+    sqlite.exec(COACH_BACKFILL_SQL);
     const { mode } = sqlite.prepare("SELECT mode FROM settings LIMIT 1").get() as {
       mode: string;
     };
@@ -566,6 +646,8 @@ export function migrateSqlite(
 }
 
 export const MIGRATE_SQL = CREATE_SQL;
+export const MIGRATE_COACHES = COACH_BACKFILL_SQL;
+export const MIGRATE_COACH_LOG = COACH_LOG_SQL;
 export const MIGRATE_CREDITS = CREDITS_BACKFILL_SQL;
 export const MIGRATE_CODE_LOG = CODE_LOG_SQL;
 export const MIGRATE_CODES = CODE_BACKFILL_SQL;

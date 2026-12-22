@@ -12,7 +12,10 @@ import {
   getDashboard,
   getSettings,
   getTotalOwed,
+  getToday,
+  listSessions,
 } from "@/lib/queries";
+import { addDays } from "@/lib/dates";
 import { daysSinceBackup } from "@/data/backup";
 import { isHostedProcess } from "@/data/context";
 import { getActor, isOwnerRole } from "@/lib/permissions";
@@ -22,6 +25,12 @@ export default async function DashboardPage() {
   const actor = await getActor();
   const age = daysSinceBackup();
   const visits = await getCheckInStats();
+  const day = await getToday();
+  const classes = await listSessions(day, addDays(day, 1));
+  const classTime = new Intl.DateTimeFormat("en-GB", {
+    timeStyle: "short",
+    timeZone: settings.timezone,
+  });
   // Never backed up is normal on the first page of a new install.
   const backupLate =
     !isHostedProcess() &&
@@ -144,6 +153,28 @@ export default async function DashboardPage() {
         </div>
 
         <div className="min-w-0 space-y-4">
+          {classes.length ? (
+            <Panel title="Today’s classes">
+              <ul className="divide-y divide-line text-sm">
+                {classes.map((c) => (
+                  <li key={c.id}>
+                    <Link
+                      href={`/schedule/${c.id}`}
+                      prefetch={false}
+                      className="flex min-h-11 items-center justify-between gap-2 py-2 hover:underline"
+                    >
+                      <span className="font-medium">
+                        {classTime.format(new Date(c.startsAt))} {c.name}
+                      </span>
+                      <span className="tabular-nums">
+                        {c.cancelledAt ? "Cancelled" : `${c.taken} of ${c.capacity}`}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
           <Panel title="Low stock">
             {data.lowStock.length === 0 ? (
               <p className="text-sm text-subtle">Everything is in stock.</p>

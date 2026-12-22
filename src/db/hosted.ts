@@ -8,6 +8,8 @@ import {
   MIGRATE_BASE_ROWS,
   MIGRATE_CHARGE_LOG,
   MIGRATE_CHARGES,
+  MIGRATE_COACH_LOG,
+  MIGRATE_COACHES,
   MIGRATE_CODE_LOG,
   MIGRATE_CODES,
   MIGRATE_CREDITS,
@@ -52,6 +54,7 @@ function createMockHosted(): HostedHandle {
   sqlite.exec(MIGRATE_SYNC_LOG);
   sqlite.exec(MIGRATE_CHARGES);
   sqlite.exec(MIGRATE_CHARGE_LOG);
+  sqlite.exec(MIGRATE_COACH_LOG);
   sqlite.transaction(() => {
     sqlite.exec(MIGRATE_CODE_LOG);
     sqlite.exec(MIGRATE_CODES);
@@ -130,6 +133,8 @@ async function migrateLibsql(client: LibsqlClient) {
   await client.execute(MIGRATE_SYNC_LOG);
   await client.execute(MIGRATE_CHARGES);
   await client.execute(MIGRATE_CHARGE_LOG);
+  await client.execute(MIGRATE_COACHES);
+  await client.execute(MIGRATE_COACH_LOG);
   await client.execute(MIGRATE_CODE_LOG);
   await client.execute(MIGRATE_CODES);
   await client.execute(

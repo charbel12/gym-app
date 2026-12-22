@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, sql, getTableColumns, type Column } from "drizzle-orm";
+import { and, eq, sql, getTableColumns, type Column, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDb } from "@/db";
 import {
@@ -11,6 +11,7 @@ import {
   sales,
   settings,
   users,
+  bookings,
 } from "@/db/schema";
 import {
   OLD_DEFAULT_OWNER,
@@ -56,6 +57,7 @@ const DESK_UPSERT = new Set([
   "day_closings",
   "cash_exchanges",
   "check_ins",
+  "bookings",
 ]);
 const DESK_SETTINGS = ["currency", "usdToLbpRate", "updatedAt"];
 
@@ -176,6 +178,22 @@ async function judgeRefund(
   return null;
 }
 
+async function activeBooking(db: AppDb, payload: Record<string, unknown>) {
+  if (payload.status === "cancelled") return false;
+  return qGet(
+    db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.sessionId, Number(payload.sessionId)),
+          eq(bookings.memberId, Number(payload.memberId)),
+          ne(bookings.status, "cancelled"),
+        ),
+      ),
+  );
+}
+
 type Verdict = { apply: SyncChange } | { reject: string } | { skip: true };
 
 async function judge(
@@ -288,6 +306,11 @@ async function judge(
       if (payload.updatedAt === existing.updatedAt) return { skip: true };
       if (!existing.reopenedAt) {
         return { reject: "This day was already closed" };
+      }
+    } else if (entity === "bookings" && !existing) {
+      // Two desks may book the same person offline; the first one stands.
+      if (await activeBooking(db, payload)) {
+        return { reject: "This member is already booked on that class" };
       }
     } else if (entity === "members") {
       // A device that does not know the card code must not erase it.

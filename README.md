@@ -163,6 +163,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 - Cash closing: expected against counted cash in USD and LBP, currency exchanges, owner-only reopening and a one-page printable summary
 - CSV export (members, payments, sales, stock, ledger) for owners, and printable receipts for sales and payments
 - Check-in by QR card, name or phone, with class credits, staff overrides, visit history and busiest hours
+- Class schedule with coaches, bookings, waiting list and attendance. A credit is used when booking, kept if cancelled under 4 hours before or missed, and returned if the class is cancelled. Owners set up and schedule; any staff book
 - Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
 - Inventory: low stock first, quick + / − with a reason

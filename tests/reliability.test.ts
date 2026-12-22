@@ -148,6 +148,10 @@ function shared(db: Db) {
     closings: query("SELECT * FROM day_closings ORDER BY id"),
     exchanges: query("SELECT * FROM cash_exchanges ORDER BY id"),
     visits: query("SELECT * FROM check_ins ORDER BY id"),
+    coaches: query("SELECT * FROM coaches ORDER BY id"),
+    classTypes: query("SELECT * FROM class_types ORDER BY id"),
+    sessions: query("SELECT * FROM class_sessions ORDER BY id"),
+    bookings: query("SELECT * FROM bookings ORDER BY id"),
     reminders: query("SELECT * FROM reminders ORDER BY id"),
   };
 }
@@ -408,6 +412,25 @@ describe("check-in on a desk", () => {
     await syncDesk("b");
     expect(shared(server).visits).toHaveLength(1);
     expect(shared(desks.b.db).visits).toEqual(shared(server).visits);
+  });
+});
+
+describe("classes across desks", () => {
+  it("reach the other desk, with one set of coaches", async () => {
+    onDesk("a");
+    await m.saveClassType({ name: "Yoga", durationMinutes: 60, capacity: 8 });
+    const type = desks.a.db.select().from(s.classTypes).all().at(-1)!;
+    await m.scheduleClass({
+      classTypeId: type.id,
+      date: gymToday("Asia/Beirut"),
+      time: "09:00",
+    });
+    await syncDesk("a");
+    await syncDesk("b");
+    expect(shared(desks.b.db).sessions).toEqual(shared(server).sessions);
+    expect(shared(desks.b.db).classTypes).toEqual(shared(server).classTypes);
+    expect(shared(server).coaches).toHaveLength(3);
+    expect(shared(desks.b.db).coaches).toHaveLength(3);
   });
 });
 

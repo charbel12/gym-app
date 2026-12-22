@@ -1,7 +1,13 @@
 import { cache } from "react";
-import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL,
+  isNull,
+} from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
+  bookings,
+  classSessions,
+  classTypes,
+  coaches,
   checkIns,
   dayClosings,
   auditLog,
@@ -1363,5 +1369,114 @@ export async function getCreditsLeft(
   );
   return new Map(
     limited.map((s) => [s.id, s.creditsTotal! - (used.get(s.id) ?? 0)]),
+  );
+}
+
+// ---- classes
+
+export async function listCoaches() {
+  const db = await getOperationalDb();
+  return qAll(
+    db
+      .select()
+      .from(coaches)
+      .where(eq(coaches.gymId, currentGymId()))
+      .orderBy(asc(coaches.name)),
+  );
+}
+
+export async function listClassTypes() {
+  const db = await getOperationalDb();
+  return qAll(
+    db
+      .select()
+      .from(classTypes)
+      .where(eq(classTypes.gymId, currentGymId()))
+      .orderBy(asc(classTypes.name)),
+  );
+}
+
+/** Classes starting from gym day `from` up to, not including, `to`. */
+export async function listSessions(from: string, to: string, id?: number) {
+  const db = await getOperationalDb();
+  const { timezone } = await getSettings();
+  return qAll(
+    db
+      .select({
+        id: classSessions.id,
+        startsAt: classSessions.startsAt,
+        endsAt: classSessions.endsAt,
+        capacity: classSessions.capacity,
+        cancelledAt: classSessions.cancelledAt,
+        name: classTypes.name,
+        color: classTypes.color,
+        coach: coaches.name,
+        taken: sql<number>`(select count(*) from bookings where bookings.session_id = ${classSessions.id} and bookings.status in ('booked','attended','no_show'))`,
+        waiting: sql<number>`(select count(*) from bookings where bookings.session_id = ${classSessions.id} and bookings.status = 'waitlist')`,
+      })
+      .from(classSessions)
+      .innerJoin(classTypes, eq(classSessions.classTypeId, classTypes.id))
+      .leftJoin(coaches, eq(classSessions.coachId, coaches.id))
+      .where(
+        and(
+          eq(classSessions.gymId, currentGymId()),
+          id
+            ? eq(classSessions.id, id)
+            : and(
+                gte(classSessions.startsAt, gymDayRange(from, timezone).start),
+                lt(classSessions.startsAt, gymDayRange(to, timezone).start),
+              ),
+        ),
+      )
+      .orderBy(asc(classSessions.startsAt)),
+  );
+}
+
+export async function getSession(id: number) {
+  const today = await getToday();
+  const [session] = await listSessions(today, today, id || -1);
+  if (!session) return null;
+  const db = await getOperationalDb();
+  const list = await qAll(
+    db
+      .select({
+        id: bookings.id,
+        status: bookings.status,
+        creditUsed: bookings.creditUsed,
+        memberId: members.id,
+        name: members.fullName,
+        phone: members.phone,
+      })
+      .from(bookings)
+      .innerJoin(members, eq(bookings.memberId, members.id))
+      .where(eq(bookings.sessionId, session.id))
+      .orderBy(asc(bookings.bookedAt), asc(bookings.id)),
+  );
+  return { session, bookings: list };
+}
+
+export async function getUpcomingClasses(memberId: number) {
+  const db = await getOperationalDb();
+  return qAll(
+    db
+      .select({
+        id: classSessions.id,
+        startsAt: classSessions.startsAt,
+        name: classTypes.name,
+        status: bookings.status,
+      })
+      .from(bookings)
+      .innerJoin(classSessions, eq(bookings.sessionId, classSessions.id))
+      .innerJoin(classTypes, eq(classSessions.classTypeId, classTypes.id))
+      .where(
+        and(
+          eq(bookings.memberId, memberId),
+          inArray(bookings.status, ["booked", "waitlist"]),
+          isNull(classSessions.cancelledAt),
+          gte(classSessions.endsAt, new Date().toISOString()),
+        ),
+      )
+      .orderBy(asc(classSessions.startsAt))
+      .limit(10),
   );
 }

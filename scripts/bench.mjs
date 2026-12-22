@@ -262,6 +262,7 @@ try {
     "/inventory",
     "/sell",
     "/check-in",
+    "/schedule",
     "/settings",
   ];
   const rows = [];

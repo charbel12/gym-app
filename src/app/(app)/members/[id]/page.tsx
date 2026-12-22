@@ -31,6 +31,7 @@ import {
   getMemberDetail,
   getCreditsLeft,
   getVisits,
+  getUpcomingClasses,
   getSettings,
   getToday,
   listPlans,
@@ -56,6 +57,7 @@ export default async function MemberDetailPage({
   const actor = await getActor();
   const credits = await getCreditsLeft(subscriptions);
   const visits = await getVisits(member.id);
+  const upcoming = await getUpcomingClasses(member.id);
   const visitTime = new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -205,6 +207,28 @@ export default async function MemberDetailPage({
             </ul>
           )}
         </Panel>
+
+        {upcoming.length ? (
+          <Panel title="Upcoming classes">
+            <ul className="divide-y divide-line text-sm">
+              {upcoming.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={`/schedule/${c.id}`}
+                    prefetch={false}
+                    className="flex justify-between gap-2 py-2 hover:underline"
+                  >
+                    <span className="font-medium">{c.name}</span>
+                    <span className="tabular-nums">
+                      {visitTime.format(new Date(c.startsAt))}
+                      {c.status === "waitlist" ? " · Waiting" : ""}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : null}
 
         <Panel title="Visits">
           <p className="text-sm font-medium">{visits.thisMonth} this month</p>
