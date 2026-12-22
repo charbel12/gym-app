@@ -1,0 +1,24 @@
+# Backlog
+
+Ideas without a detailed plan. Write one before starting.
+
+## Features
+- **Arabic and RTL:** translate the interface, mirror the layout. Easier once plan 05 uses `start`/`end` spacing.
+- **Member portal:** QR code, bookings, balance, renewals. Needs its own sign-in and a security review.
+- **Retention report:** members with no visit in 14 days, renewal rate, new and lost members. Needs plan 11.
+- **Coach pay:** commission per class or sale. Needs plans 08 and 12.
+- **Automatic messages:** WhatsApp Business API or SMS. Has a cost and needs member consent.
+- **Several branches:** `currentGymId()` always returns 1 today, so this touches every query, session and the closing ids in plan 09.
+- **Leads and trial visits**, member photos, family plans, discounts and vouchers.
+- **Suppliers and purchase orders** for stock.
+- **Hardware:** camera scanning, receipt printer, cash drawer, door access.
+- **Desktop auto-update** and a signed installer, so Windows does not warn users.
+
+## Technical
+- Numbered migrations with a version table, instead of `CREATE IF NOT EXISTS` plus `ALTERS`.
+- Continuous integration for tests, lint and build, and a Windows build job.
+- Error log file in the desktop app, with an "Export logs" button.
+- Remove unused dependencies: check whether `lucide-react` (two files) can use Font Awesome instead.
+
+## Found while implementing
+Add unrelated problems here, with the file and a short description.
