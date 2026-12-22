@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useTransition } from "react";
 import { faCheck } from "@fortawesome/free-solid-svg-icons";
 import {
   setDisplayCurrencyAction,
@@ -20,13 +20,8 @@ export function CurrencySwitcher({
   usdToLbpRate: number;
   compact?: boolean;
 }) {
-  const [rate, setRate] = useState(String(usdToLbpRate));
   const [pending, startTransition] = useTransition();
   const active = currency === "LBP" ? "LBP" : "USD";
-
-  useEffect(() => {
-    setRate(String(usdToLbpRate));
-  }, [usdToLbpRate]);
 
   function choose(next: "USD" | "LBP") {
     const fd = new FormData();
@@ -65,7 +60,7 @@ export function CurrencySwitcher({
           </button>
         ))}
       </div>
-      <form action={saveRate} className="space-y-1">
+      <form key={usdToLbpRate} action={saveRate} className="space-y-1">
         <label className="block text-[10px] text-[#777]" htmlFor="usdToLbpRate">
           LBP per 1 USD
         </label>
@@ -76,8 +71,7 @@ export function CurrencySwitcher({
             type="number"
             min={1}
             step={1}
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
+            defaultValue={usdToLbpRate}
             className="h-7 border-[#333] bg-[#111] px-2 text-[11px] text-white"
           />
           <Button

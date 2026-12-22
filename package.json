@@ -5,8 +5,10 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 43127",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 43127",
+    "start": "node scripts/start.mjs",
     "lint": "eslint",
+    "test": "vitest run",
+    "bench": "tsx scripts/bench.mjs",
     "db:seed": "tsx scripts/seed.ts",
     "desktop:prepare": "node scripts/prepare-standalone.mjs",
     "desktop:build": "npm run build && npm run desktop:prepare",
@@ -49,7 +51,8 @@
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   },
   "description": "Spring Club gym admin — members, plans, inventory, and revenue",
   "author": "Spring Club",

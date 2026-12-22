@@ -56,8 +56,9 @@ export function PosClient({
     setCart((prev) => {
       const qty = (prev[id] || 0) - 1;
       if (qty <= 0) {
-        const { [id]: _, ...rest } = prev;
-        return rest;
+        const next = { ...prev };
+        delete next[id];
+        return next;
       }
       return { ...prev, [id]: qty };
     });

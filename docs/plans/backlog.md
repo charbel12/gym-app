@@ -22,3 +22,5 @@ Ideas without a detailed plan. Write one before starting.
 
 ## Found while implementing
 Add unrelated problems here, with the file and a short description.
+
+- `next.config.ts`: the build traces `data/` into `.next/standalone/data`, so build output holds a copy of the gym database. `desktop:prepare` removes it and `npm start` ignores it. Add `outputFileTracingExcludes`.

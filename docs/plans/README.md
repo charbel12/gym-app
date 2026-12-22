@@ -6,7 +6,7 @@ Written 2026-12-22 from a review of commit `18f4e46`. Each plan is one piece of 
 
 | # | Plan | Why here | Needs | Status |
 | --- | --- | --- | --- | --- |
-| 00 | [Foundations](00-foundations.md) | Tests and a benchmark, so later plans can prove they work | none | To do |
+| 00 | [Foundations](00-foundations.md) | Tests and a benchmark, so later plans can prove they work | none | Done |
 | 01 | [Page speed](01-page-speed.md) | The slowness you feel | 00 | To do |
 | 02 | [Security](02-security.md) | **Required before cloud mode holds real data** | 00 | To do |
 | 03 | [Data integrity](03-data-integrity.md) | Correct money, dates, expiry and stock | 00 | To do |

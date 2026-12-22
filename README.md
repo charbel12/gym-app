@@ -139,7 +139,9 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 | --- | --- |
 | `npm run dev` | Web dev server on `127.0.0.1:43127` |
 | `npm run db:seed` | Reset demo Spring Club data |
-| `npm run build` / `npm start` | Production web |
+| `npm run build` / `npm start` | Production web. `npm start` uses the same `data/` folder as `npm run dev`; `SPRING_CLUB_HOST`, `SPRING_CLUB_PORT` / `PORT` and `SPRING_CLUB_DATA_DIR` override the defaults |
+| `npm test` | Tests, each on its own temporary database |
+| `npm run bench` | Page timings against a large temporary database (run `npm run build` first) |
 | `npm run desktop:build` | Next standalone + desktop bundle |
 | `npm run electron:dev` | Electron window against `next dev` |
 | `npm run electron:preview` | Electron + local production server |
