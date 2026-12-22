@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { MIGRATE_CHARGES } from "./migrate";
 import { addDays, subDays } from "date-fns";
 import { gymDate } from "../lib/dates";
 import { hashPassword } from "../lib/password";
@@ -16,6 +17,7 @@ import {
   subscriptions,
   syncLog,
   syncRejections,
+  charges,
   reminders,
   users,
 } from "./schema";
@@ -43,6 +45,7 @@ export async function seedDatabase() {
   await db.delete(sales).run();
   await db.delete(stockMoves).run();
   await db.delete(payments).run();
+  await db.delete(charges).run();
   await db.delete(subscriptions).run();
   await db.delete(products).run();
   await db.delete(plans).run();
@@ -526,6 +529,9 @@ export async function seedDatabase() {
       updatedAt: ts,
     })
     .run();
+
+  // The demo payments were all in full; give each its charge.
+  db.run(sql.raw(MIGRATE_CHARGES));
 
   console.log(`Seeded SQLite (${today})`);
 }

@@ -11,6 +11,7 @@ export function planOptions(
 ) {
   return plans.map((p) => ({
     id: p.id,
+    priceCents: p.priceCents,
     label: `${p.name} · ${p.durationDays}d · ${formatMoney(p.priceCents, money)}`,
   }));
 }

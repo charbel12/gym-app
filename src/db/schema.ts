@@ -119,6 +119,24 @@ export const subscriptions = sqliteTable("subscriptions", {
   updatedAt: text("updated_at").notNull().default(""),
 });
 
+/** What a member was asked to pay. Balance = charges - payments. */
+export const charges = sqliteTable("charges", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  memberId: integer("member_id")
+    .notNull()
+    .references(() => members.id),
+  subscriptionId: integer("subscription_id").references(() => subscriptions.id),
+  amountCents: integer("amount_cents").notNull(),
+  note: text("note"),
+  chargedAt: text("charged_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
 export const payments = sqliteTable("payments", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymId: integer("gym_id")
@@ -132,6 +150,11 @@ export const payments = sqliteTable("payments", {
   amountCents: integer("amount_cents").notNull(),
   method: text("method").notNull().default("cash"),
   note: text("note"),
+  /** What was handed over. Null on rows from before this was recorded. */
+  tenderedCurrency: text("tendered_currency", { enum: ["USD", "LBP"] }),
+  /** USD cents, or whole pounds. */
+  tenderedAmount: integer("tendered_amount"),
+  usdToLbpRate: integer("usd_to_lbp_rate"),
   paidAt: text("paid_at").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull().default(""),
@@ -177,6 +200,11 @@ export const sales = sqliteTable("sales", {
   totalCents: integer("total_cents").notNull(),
   method: text("method").notNull().default("cash"),
   note: text("note"),
+  /** What was handed over. Null on rows from before this was recorded. */
+  tenderedCurrency: text("tendered_currency", { enum: ["USD", "LBP"] }),
+  /** USD cents, or whole pounds. */
+  tenderedAmount: integer("tendered_amount"),
+  usdToLbpRate: integer("usd_to_lbp_rate"),
   soldAt: text("sold_at").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull().default(""),
@@ -258,6 +286,7 @@ export const BUSINESS_TABLES = [
   "members",
   "plans",
   "subscriptions",
+  "charges",
   "payments",
   "products",
   "stock_moves",

@@ -13,6 +13,8 @@ export {
   listMembers,
   listPlans,
   listRenewals,
+  getBalances,
+  getTotalOwed,
   RENEWAL_TABS,
   RENEWALS_PAGE_SIZE,
   listProducts,

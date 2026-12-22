@@ -10,7 +10,7 @@ import {
 import { completeSaleAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
-import { FormError } from "@/components/form-fields";
+import { FormError, NativeSelect } from "@/components/form-fields";
 import { Spinner } from "@/components/spinner";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,7 @@ export function PosClient({
   const [cart, setCart] = useState<Record<number, number>>({});
   const [term, setTerm] = useState("");
   const [method, setMethod] = useState("cash");
+  const [paidIn, setPaidIn] = useState(currency === "LBP" ? "LBP" : "USD");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -83,6 +84,7 @@ export function PosClient({
       ),
     );
     fd.set("method", method);
+    fd.set("paidCurrency", paidIn);
     startTransition(async () => {
       const result = await completeSaleAction(fd);
       if (result && "error" in result && result.error) {
@@ -219,6 +221,20 @@ export function PosClient({
             ))}
           </div>
         </fieldset>
+
+        <div className="mt-3">
+          <label htmlFor="paid-in" className="mb-1 block text-xs text-subtle">
+            Paid in
+          </label>
+          <NativeSelect
+            id="paid-in"
+            value={paidIn}
+            onChange={(event) => setPaidIn(event.target.value)}
+          >
+            <option value="USD">US dollars</option>
+            <option value="LBP">Lebanese pounds</option>
+          </NativeSelect>
+        </div>
 
         <div className="mt-3 flex items-baseline justify-between gap-2 font-heading">
           <span className="text-base font-semibold">Total</span>

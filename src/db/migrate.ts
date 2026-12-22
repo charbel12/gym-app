@@ -126,6 +126,17 @@ CREATE TABLE IF NOT EXISTS sale_items (
   line_total_cents INTEGER NOT NULL,
   updated_at TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS charges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  member_id INTEGER NOT NULL REFERENCES members(id),
+  subscription_id INTEGER REFERENCES subscriptions(id),
+  amount_cents INTEGER NOT NULL,
+  note TEXT,
+  charged_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
@@ -200,6 +211,12 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "settings", column: "timezone", ddl: "ALTER TABLE settings ADD COLUMN timezone TEXT NOT NULL DEFAULT 'Asia/Beirut'" },
   { table: "settings", column: "reminder_template", ddl: `ALTER TABLE settings ADD COLUMN reminder_template TEXT NOT NULL DEFAULT '${DEFAULT_REMINDER_TEMPLATE}'` },
   { table: "settings", column: "default_country_code", ddl: `ALTER TABLE settings ADD COLUMN default_country_code TEXT NOT NULL DEFAULT '${DEFAULT_COUNTRY_CODE}'` },
+  { table: "payments", column: "tendered_currency", ddl: "ALTER TABLE payments ADD COLUMN tendered_currency TEXT" },
+  { table: "payments", column: "tendered_amount", ddl: "ALTER TABLE payments ADD COLUMN tendered_amount INTEGER" },
+  { table: "payments", column: "usd_to_lbp_rate", ddl: "ALTER TABLE payments ADD COLUMN usd_to_lbp_rate INTEGER" },
+  { table: "sales", column: "tendered_currency", ddl: "ALTER TABLE sales ADD COLUMN tendered_currency TEXT" },
+  { table: "sales", column: "tendered_amount", ddl: "ALTER TABLE sales ADD COLUMN tendered_amount INTEGER" },
+  { table: "sales", column: "usd_to_lbp_rate", ddl: "ALTER TABLE sales ADD COLUMN usd_to_lbp_rate INTEGER" },
 ];
 
 /**
@@ -226,6 +243,27 @@ WHERE p.quantity_on_hand <> coalesce((SELECT sum(delta) FROM stock_moves m WHERE
 `;
 
 /**
+ * A payment with no record of what was handed over was taken before charges
+ * existed, when the full price was always recorded as paid. Give each one its
+ * charge. The id comes from the payment, so desk and server agree.
+ */
+const CHARGE_BACKFILL_SQL = `
+INSERT OR IGNORE INTO charges (id, gym_id, member_id, subscription_id, amount_cents, note, charged_at, created_at, updated_at)
+SELECT 562949953421312 + p.id, p.gym_id, p.member_id, p.subscription_id, p.amount_cents, p.note, p.paid_at, p.created_at, p.created_at
+FROM payments p
+WHERE p.tendered_currency IS NULL
+`;
+
+/** Server only: tell desks about backfilled charges. */
+const CHARGE_LOG_SQL = `
+INSERT INTO sync_log (gym_id, entity, entity_id, created_at)
+SELECT c.gym_id, 'charges', c.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM charges c
+WHERE c.id >= 562949953421312
+  AND NOT EXISTS (SELECT 1 FROM sync_log l WHERE l.entity = 'charges' AND l.entity_id = c.id)
+`;
+
+/**
  * On a server with no change log yet, number every existing row, parents first.
  */
 const SYNC_LOG_BACKFILL_SQL = `
@@ -243,6 +281,7 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 9, gym_id, 'sales', id FROM sales
   UNION ALL SELECT 10, gym_id, 'sale_items', id FROM sale_items
   UNION ALL SELECT 11, gym_id, 'reminders', id FROM reminders
+  UNION ALL SELECT 5, gym_id, 'charges', id FROM charges
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -258,6 +297,8 @@ CREATE INDEX IF NOT EXISTS payments_member ON payments (member_id, paid_at);
 CREATE INDEX IF NOT EXISTS sales_gym_sold ON sales (gym_id, sold_at);
 CREATE INDEX IF NOT EXISTS sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS stock_moves_product ON stock_moves (product_id);
+CREATE INDEX IF NOT EXISTS charges_member ON charges (member_id, charged_at);
+CREATE INDEX IF NOT EXISTS sync_log_entity ON sync_log (entity, entity_id);
 CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;
@@ -349,6 +390,7 @@ export function migrateSqlite(sqlite: Database.Database) {
   sqlite.transaction(() => {
     normaliseTimestamps(sqlite);
     sqlite.exec(OPENING_STOCK_SQL);
+    sqlite.exec(CHARGE_BACKFILL_SQL);
   })();
 
   const sync = sqlite
@@ -369,3 +411,5 @@ export const MIGRATE_INDEXES = INDEX_SQL;
 export const MIGRATE_BASE_ROWS = BASE_ROWS_SQL;
 export const MIGRATE_OPENING_STOCK = OPENING_STOCK_SQL;
 export const MIGRATE_SYNC_LOG = SYNC_LOG_BACKFILL_SQL;
+export const MIGRATE_CHARGES = CHARGE_BACKFILL_SQL;
+export const MIGRATE_CHARGE_LOG = CHARGE_LOG_SQL;

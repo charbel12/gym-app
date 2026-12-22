@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { eq, getTableColumns, type Column } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDb } from "@/db";
-import { users } from "@/db/schema";
+import { charges, payments, users } from "@/db/schema";
 import {
   OLD_DEFAULT_OWNER,
   UNUSABLE_PASSWORD,
   legacyUserInput,
 } from "@/lib/password";
 import { withoutDeviceFields } from "./device-fields";
-import { qGet } from "./exec";
+import { qGet, qRun } from "./exec";
 import {
   applyChange,
   finishBatch,
@@ -32,6 +32,7 @@ export type SyncActor = {
 const DESK_UPSERT = new Set([
   "members",
   "subscriptions",
+  "charges",
   "payments",
   "products",
   "stock_moves",
@@ -186,6 +187,33 @@ async function resend(
 }
 
 /**
+ * A desk that has not been updated sends a payment without its charge; without
+ * one the member would seem to be in credit.
+ */
+async function chargeOldPayment(db: AppDb, id: number, gymId: number) {
+  const paid = await qGet(db.select().from(payments).where(eq(payments.id, id)));
+  if (!paid || paid.tenderedCurrency) return;
+  const chargeId = 2 ** 49 + paid.id;
+  await qRun(
+    db
+      .insert(charges)
+      .values({
+        id: chargeId,
+        gymId,
+        memberId: paid.memberId,
+        subscriptionId: paid.subscriptionId,
+        amountCents: paid.amountCents,
+        note: paid.note,
+        chargedAt: paid.paidAt,
+        createdAt: paid.createdAt,
+        updatedAt: paid.createdAt,
+      })
+      .onConflictDoNothing(),
+  );
+  await logChange(db, gymId, "charges", chargeId);
+}
+
+/**
  * Apply what a signed-in desk is allowed to change, as one transaction. A
  * refused change is reported and skipped, so one bad row never blocks the rest.
  * Sending the same changes twice changes nothing the second time.
@@ -238,6 +266,9 @@ export async function applyClientChanges(
           await logChange(tx, actor.gymId, entity, entityId);
         }
         changed ||= outcome === "applied";
+        if (entity === "payments" && outcome === "applied") {
+          await chargeOldPayment(tx, entityId, actor.gymId);
+        }
         results.push({
           entity,
           entityId,

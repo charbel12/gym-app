@@ -21,6 +21,7 @@ import {
   users,
   type BusinessTable,
   reminders,
+  charges,
 } from "@/db/schema";
 import {
   cloudServerUrl,
@@ -77,6 +78,7 @@ export const TABLES = {
   members,
   plans,
   subscriptions,
+  charges,
   payments,
   products,
   stock_moves: stockMoves,

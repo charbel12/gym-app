@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getOperationalDb, type AppDb } from "@/db";
 import {
+  charges,
   members,
   payments,
   plans,
@@ -33,6 +34,11 @@ import {
 import { addDays, daysBetween, gymToday } from "@/lib/dates";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
 import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import {
+  fullAmount,
+  parseTendered,
+  tenderedToUsdCents,
+} from "@/lib/tender";
 import { unknownPlaceholders } from "@/lib/reminder";
 import { setLocalPasswordHash, verifyPassword } from "@/lib/auth";
 import {
@@ -198,12 +204,103 @@ export async function setAppMode(mode: "local" | "cloud") {
   return { ok: true as const };
 }
 
-/** Start a plan today and record its price as paid. */
+export type PaymentInput = {
+  method?: string;
+  /** As typed; leave out to mean "in full". */
+  amountPaid?: string;
+  paidCurrency?: string;
+};
+
+/**
+ * What was handed over, valued on the server with the stored rate. Amounts in
+ * cents from the browser are never trusted.
+ */
+async function readTender(input: PaymentInput, dueCents: number) {
+  const method = valid(paymentMethod, input.method || "cash");
+  const rate = (await getSettings()).usdToLbpRate;
+  const tenderedCurrency = normalizeCurrency(input.paidCurrency ?? "USD");
+  const tenderedAmount =
+    input.amountPaid === undefined
+      ? fullAmount(dueCents, tenderedCurrency, rate)
+      : parseTendered(input.amountPaid, tenderedCurrency);
+  if (tenderedAmount === null) throw new UserError("Enter the amount paid");
+  return {
+    method,
+    tenderedCurrency,
+    tenderedAmount,
+    usdToLbpRate: rate,
+    amountCents: tenderedToUsdCents(
+      tenderedAmount,
+      tenderedCurrency,
+      rate,
+      dueCents,
+    ),
+  };
+}
+
+type Tender = Awaited<ReturnType<typeof readTender>>;
+
+/** Ask a member for the price of a plan, and take what they paid now. */
+async function chargeAndPay(
+  db: AppDb,
+  input: {
+    memberId: number;
+    subscriptionId: number;
+    dueCents: number;
+    tender: Tender;
+    note: string;
+  },
+) {
+  const { memberId, subscriptionId, note } = input;
+  const ts = nowIso();
+  if (input.dueCents) {
+    const charge = await db
+      .insert(charges)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        memberId,
+        subscriptionId,
+        amountCents: input.dueCents,
+        note,
+        chargedAt: ts,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "charges", charge);
+  }
+  if (input.tender.amountCents) {
+    await addPayment(db, {
+      memberId,
+      subscriptionId,
+      note,
+      ...input.tender,
+    });
+  }
+}
+
+/** What a member owes; negative means credit. */
+async function balanceOf(db: AppDb, memberId: number) {
+  const total = async (table: typeof charges | typeof payments) =>
+    (
+      await qGet(
+        db
+          .select({ c: sql<number>`coalesce(sum(${table.amountCents}), 0)` })
+          .from(table)
+          .where(eq(table.memberId, memberId)),
+      )
+    )?.c ?? 0;
+  return (await total(charges)) - (await total(payments));
+}
+
+/** Start a plan today, charging its price. */
 async function startSubscription(
   db: AppDb,
   memberId: number,
   plan: typeof plans.$inferSelect,
-  method: string,
+  tender: Tender,
   startDate: string,
 ) {
   const gymId = currentGymId();
@@ -224,11 +321,11 @@ async function startSubscription(
     .returning()
     .get();
   await afterWrite(db, "subscriptions", sub);
-  await addPayment(db, {
+  await chargeAndPay(db, {
     memberId,
     subscriptionId: sub.id,
-    amountCents: plan.priceCents,
-    method,
+    dueCents: plan.priceCents,
+    tender,
     note: `${plan.name} · new`,
   });
 }
@@ -241,6 +338,9 @@ async function addPayment(
     amountCents: number;
     method: string;
     note: string | null;
+    tenderedCurrency: "USD" | "LBP";
+    tenderedAmount: number;
+    usdToLbpRate: number;
   },
 ) {
   const ts = nowIso();
@@ -265,19 +365,18 @@ export async function createMember(input: {
   phone?: string;
   notes?: string;
   planId?: number;
-  method?: string;
-}) {
+} & PaymentInput) {
   const fullName = input.fullName.trim();
   if (!fullName) return { error: "Name is required" };
   const startDate = await today();
 
   return mutate(async (db) => {
     // Check everything before the first write.
-    const method = valid(paymentMethod, input.method || "cash");
     const plan = input.planId ? await requirePlan(db, input.planId) : null;
     if (plan && !plan.active) {
       throw new UserError("Selected plan is not available");
     }
+    const tender = plan ? await readTender(input, plan.priceCents) : null;
 
     const ts = nowIso();
     const member = await db
@@ -296,8 +395,8 @@ export async function createMember(input: {
       .returning()
       .get();
     await afterWrite(db, "members", member);
-    if (plan) {
-      await startSubscription(db, member.id, plan, method, startDate);
+    if (plan && tender) {
+      await startSubscription(db, member.id, plan, tender, startDate);
     }
     return { ok: true as const, memberId: member.id };
   });
@@ -402,33 +501,30 @@ export async function togglePlan(id: number, active: boolean) {
   });
 }
 
-export async function assignSubscription(input: {
-  memberId: number;
-  planId: number;
-  method?: string;
-}) {
+export async function assignSubscription(
+  input: { memberId: number; planId: number } & PaymentInput,
+) {
   const startDate = await today();
   return mutate(async (db) => {
-    const method = valid(paymentMethod, input.method || "cash");
     await requireMember(db, input.memberId);
     const plan = await requirePlan(db, input.planId);
-    await startSubscription(db, input.memberId, plan, method, startDate);
+    const tender = await readTender(input, plan.priceCents);
+    await startSubscription(db, input.memberId, plan, tender, startDate);
     return { ok: true as const };
   });
 }
 
-export async function renewSubscription(input: {
-  subscriptionId: number;
-  method?: string;
-}) {
+export async function renewSubscription(
+  input: { subscriptionId: number } & PaymentInput,
+) {
   const now = await today();
   return mutate(async (db) => {
-    const method = valid(paymentMethod, input.method || "cash");
     const sub = await requireSubscription(db, input.subscriptionId);
     if (sub.status === "cancelled") {
       throw new UserError("This subscription was cancelled");
     }
     const plan = await requirePlan(db, sub.planId);
+    const tender = await readTender(input, plan.priceCents);
 
     await qRun(
       db
@@ -446,11 +542,11 @@ export async function renewSubscription(input: {
       "subscriptions",
       await requireSubscription(db, sub.id),
     );
-    await addPayment(db, {
+    await chargeAndPay(db, {
       memberId: sub.memberId,
       subscriptionId: sub.id,
-      amountCents: plan.priceCents,
-      method,
+      dueCents: plan.priceCents,
+      tender,
       note: `${plan.name} · renew`,
     });
     return { ok: true as const };
@@ -628,9 +724,9 @@ export async function adjustStock(input: {
 export async function completeSale(input: {
   items: { productId: number; quantity: number }[];
   method?: string;
+  paidCurrency?: string;
 }) {
   return mutate(async (db) => {
-    const method = valid(paymentMethod, input.method || "cash");
     const items = valid(saleItemsInput, input.items);
 
     const lines = [];
@@ -648,14 +744,20 @@ export async function completeSale(input: {
       });
     }
 
+    const totalCents = lines.reduce((sum, l) => sum + l.lineTotalCents, 0);
+    // A sale is always paid in full.
+    const { amountCents, ...tender } = await readTender(
+      { method: input.method, paidCurrency: input.paidCurrency },
+      totalCents,
+    );
     const ts = nowIso();
     const sale = await db
       .insert(sales)
       .values({
         id: newRowId(),
         gymId: currentGymId(),
-        totalCents: lines.reduce((sum, l) => sum + l.lineTotalCents, 0),
-        method,
+        totalCents: amountCents,
+        ...tender,
         soldAt: ts,
         createdAt: ts,
         updatedAt: ts,
@@ -684,23 +786,20 @@ export async function completeSale(input: {
   });
 }
 
-export async function recordPayment(input: {
-  memberId: number;
-  amount: string;
-  method?: string;
-  note?: string;
-}) {
+/** Money against what a member owes. */
+export async function recordPayment(
+  input: { memberId: number; note?: string } & PaymentInput,
+) {
   return mutate(async (db) => {
-    const method = valid(paymentMethod, input.method || "cash");
-    const amountCents = await priceFromDisplay(input.amount || "0");
-    if (amountCents <= 0) throw new UserError("Invalid payment");
     await requireMember(db, input.memberId);
+    const due = Math.max(0, await balanceOf(db, input.memberId));
+    const tender = await readTender(input, due);
+    if (tender.amountCents <= 0) throw new UserError("Enter the amount paid");
     await addPayment(db, {
       memberId: input.memberId,
       subscriptionId: null,
-      amountCents,
-      method,
       note: input.note || null,
+      ...tender,
     });
     return { ok: true as const };
   });

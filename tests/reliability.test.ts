@@ -134,6 +134,7 @@ function shared(db: Db) {
     plans: query("SELECT * FROM plans ORDER BY id"),
     subscriptions: query("SELECT * FROM subscriptions ORDER BY id"),
     payments: query("SELECT * FROM payments ORDER BY id"),
+    charges: query("SELECT * FROM charges ORDER BY id"),
     products: query(
       "SELECT id, name, sku, price_cents, quantity_on_hand, active FROM products ORDER BY id",
     ),
@@ -280,6 +281,53 @@ describe("pushing", () => {
     expect(requests).toBe(before);
     await sync.runDeskSync(desks.a.token, { force: true });
     expect(requests).toBe(before + 1);
+  });
+});
+
+describe("charges", () => {
+  it("a payment from a desk without charges gets one on the server", async () => {
+    onDesk("a");
+    const memberId = await addMember("a", "Old desk payer");
+    await syncDesk("a");
+    const at = new Date().toISOString();
+    const reply = await route.POST(
+      new Request("http://cloud.test/api/cloud/sync", {
+        method: "POST",
+        headers: { authorization: `Bearer ${desks.a.token}` },
+        body: JSON.stringify({
+          protocol: 2,
+          cursor: null,
+          changes: [
+            {
+              entity: "payments",
+              entityId: 4242,
+              op: "upsert",
+              updatedAt: at,
+              payload: {
+                id: 4242,
+                gymId: 1,
+                memberId,
+                subscriptionId: null,
+                amountCents: 700,
+                method: "cash",
+                note: null,
+                paidAt: at,
+                createdAt: at,
+                updatedAt: at,
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    expect((await reply.json()).rejected ?? []).toEqual([]);
+    await syncDesk("a");
+    await syncDesk("b");
+    const charge = shared(server).charges.filter(
+      (c) => (c as { member_id: number }).member_id === memberId,
+    );
+    expect(charge).toMatchObject([{ id: 2 ** 49 + 4242, amount_cents: 700 }]);
+    expect(shared(desks.b.db).charges).toEqual(shared(server).charges);
   });
 });
 

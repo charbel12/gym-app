@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   faFloppyDisk,
   faPen,
@@ -11,11 +12,12 @@ import { FaIcon } from "@/components/fa-icon";
 import { FormDialog } from "@/components/form-dialog";
 import {
   NativeSelect,
-  PaymentMethodSelect,
 } from "@/components/form-fields";
+import { PaymentFields } from "@/components/payment-fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { MoneySettings } from "@/lib/money";
 
 type Member = {
   id: number;
@@ -30,14 +32,18 @@ export function MemberForms({
   mode,
   member,
   plans = [],
+  money,
   defaultOpen,
 }: {
   mode: "create" | "edit";
   member?: Member;
-  plans?: { id: number; label: string }[];
+  plans?: { id: number; label: string; priceCents: number }[];
+  money?: MoneySettings;
   defaultOpen?: boolean;
 }) {
   const create = mode === "create";
+  const [planId, setPlanId] = useState(plans[0]?.id);
+  const plan = plans.find((p) => p.id === planId) ?? plans[0];
   return (
     <FormDialog
       trigger={
@@ -88,7 +94,13 @@ export function MemberForms({
         <>
           <div className="space-y-1">
             <Label htmlFor="planId">Plan</Label>
-            <NativeSelect id="planId" name="planId" required>
+            <NativeSelect
+              id="planId"
+              name="planId"
+              required
+              value={plan?.id ?? ""}
+              onChange={(e) => setPlanId(Number(e.target.value))}
+            >
               {plans.length === 0 ? (
                 <option value="">No active plans — create one first</option>
               ) : (
@@ -100,14 +112,14 @@ export function MemberForms({
               )}
             </NativeSelect>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="method">Payment method</Label>
-            <PaymentMethodSelect id="method" />
-            <p className="text-xs text-subtle">
-              Creates the member, starts the subscription, and records the first
-              payment.
-            </p>
-          </div>
+          {plan && money ? (
+            <PaymentFields
+              key={plan.id}
+              id="new-member"
+              dueCents={plan.priceCents}
+              money={money}
+            />
+          ) : null}
         </>
       ) : (
         <div className="space-y-1">

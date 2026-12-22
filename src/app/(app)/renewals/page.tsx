@@ -8,7 +8,6 @@ import { WhatsAppButton } from "@/components/renewals/whatsapp-button";
 import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { gymDate } from "@/lib/dates";
 import { daysLeftLabel, renewalEnd } from "@/lib/membership";
-import { formatMoney } from "@/lib/money";
 import { toWhatsAppNumber } from "@/lib/phone";
 import {
   RENEWALS_PAGE_SIZE,
@@ -45,6 +44,10 @@ export default async function RenewalsPage({
   const tab = RENEWAL_TABS.find((t) => t === params.tab) ?? "week";
   const settings = await getSettings();
   const today = await getToday();
+  const money = {
+    currency: settings.currency,
+    usdToLbpRate: settings.usdToLbpRate,
+  };
   const { rows, total, page } = await listRenewals(tab, params.page);
 
   return (
@@ -150,7 +153,8 @@ export default async function RenewalsPage({
                       subscriptionId={row.id}
                       memberName={row.memberName}
                       planName={row.planName}
-                      price={formatMoney(row.priceCents, settings)}
+                      priceCents={row.priceCents}
+                      money={money}
                       newEndDate={renewalEnd(row, row.durationDays, today)}
                     />
                   </span>,

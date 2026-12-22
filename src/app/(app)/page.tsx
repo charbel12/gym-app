@@ -7,11 +7,12 @@ import { StatusBadge } from "@/components/status-badge";
 import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { daysLeftLabel, renewalEnd } from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
-import { getDashboard, getSettings } from "@/lib/queries";
+import { getDashboard, getSettings, getTotalOwed } from "@/lib/queries";
 
 export default async function DashboardPage() {
   const settings = await getSettings();
   const data = await getDashboard();
+  const owed = await getTotalOwed();
   const groups = [
     {
       title: "Expiring in the next 7 days",
@@ -33,7 +34,7 @@ export default async function DashboardPage() {
     <div>
       <PageHeader title="Dashboard" description="What needs doing today" />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Active members" value={data.activeMembers} />
         <StatCard
           label="Today’s income"
@@ -46,6 +47,11 @@ export default async function DashboardPage() {
           href="/renewals"
         />
         <StatCard label="Low stock products" value={data.lowStock.length} />
+        <StatCard
+          label="Owed by members"
+          value={formatMoney(owed, settings)}
+          href={owed ? "/members?filter=owes" : undefined}
+        />
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
@@ -79,7 +85,11 @@ export default async function DashboardPage() {
                         subscriptionId={row.id}
                         memberName={row.memberName}
                         planName={row.planName}
-                        price={formatMoney(row.priceCents, settings)}
+                        priceCents={row.priceCents}
+                        money={{
+                          currency: settings.currency,
+                          usdToLbpRate: settings.usdToLbpRate,
+                        }}
                         newEndDate={renewalEnd(
                           row,
                           row.durationDays,

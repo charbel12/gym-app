@@ -28,8 +28,10 @@ describe("members and subscriptions", () => {
     const result = await m.createMember({ fullName: "Maya", planId: plan.id });
     const detail = await q.getMemberDetail(("memberId" in result ? result.memberId : 0));
     expect(detail!.subscriptions).toHaveLength(1);
-    expect(detail!.payments).toHaveLength(1);
-    expect(detail!.payments[0].amountCents).toBe(7900);
+    const paid = detail!.timeline.filter((e) => e.kind === "payment");
+    expect(paid).toHaveLength(1);
+    expect(paid[0].amountCents).toBe(7900);
+    expect(detail!.balanceCents).toBe(0);
   });
 
   it("renewing early extends from the current end date", async () => {

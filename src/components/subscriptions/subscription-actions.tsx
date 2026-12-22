@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import {
   faCheck,
   faIdCard,
+  faMoneyBill,
   faPlay,
   faRotate,
   faSnowflake,
@@ -10,18 +12,21 @@ import {
 import {
   assignSubscriptionAction,
   freezeSubscriptionAction,
+  recordPaymentAction,
   renewSubscriptionAction,
 } from "@/lib/actions";
+import { formatMoney, type MoneySettings } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
 import { FormDialog } from "@/components/form-dialog";
 import {
   FormError,
   NativeSelect,
-  PaymentMethodSelect,
 } from "@/components/form-fields";
+import { PaymentFields } from "@/components/payment-fields";
 import { Spinner } from "@/components/spinner";
 import { useAction } from "@/components/use-action";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** Renewing takes money, so it shows what will happen before doing it. */
@@ -29,14 +34,16 @@ export function RenewDialog({
   subscriptionId,
   memberName,
   planName,
-  price,
+  priceCents,
+  money,
   newEndDate,
   small,
 }: {
   subscriptionId: number;
   memberName: string;
   planName: string;
-  price: string;
+  priceCents: number;
+  money: MoneySettings;
   newEndDate: string;
   small?: boolean;
 }) {
@@ -54,7 +61,7 @@ export function RenewDialog({
         "aria-label": `Renew ${planName} for ${memberName}`,
       }}
       title={`Renew for ${memberName}`}
-      submit={`Take ${price} and renew`}
+      submit="Renew"
       submitIcon={faCheck}
       action={renewSubscriptionAction}
       success={`${memberName} renewed until ${newEndDate}`}
@@ -64,14 +71,17 @@ export function RenewDialog({
         <dt className="text-subtle">Plan</dt>
         <dd className="text-end">{planName}</dd>
         <dt className="text-subtle">Price</dt>
-        <dd className="text-end font-semibold tabular-nums">{price}</dd>
+        <dd className="text-end font-semibold tabular-nums">
+          {formatMoney(priceCents, money)}
+        </dd>
         <dt className="text-subtle">New end date</dt>
         <dd className="text-end font-semibold tabular-nums">{newEndDate}</dd>
       </dl>
-      <div className="space-y-1">
-        <Label htmlFor={`method-${subscriptionId}`}>Payment method</Label>
-        <PaymentMethodSelect id={`method-${subscriptionId}`} />
-      </div>
+      <PaymentFields
+        id={`renew-${subscriptionId}`}
+        dueCents={priceCents}
+        money={money}
+      />
     </FormDialog>
   );
 }
@@ -106,14 +116,18 @@ export function FreezeButton({
 export function AssignPlanDialog({
   memberId,
   plans,
+  money,
   hasValidPlan,
   primary,
 }: {
   memberId: number;
-  plans: { id: number; label: string }[];
+  plans: { id: number; label: string; priceCents: number }[];
+  money: MoneySettings;
   hasValidPlan: boolean;
   primary?: boolean;
 }) {
+  const [planId, setPlanId] = useState(plans[0]?.id);
+  const plan = plans.find((p) => p.id === planId) ?? plans[0];
   return (
     <FormDialog
       trigger={
@@ -124,11 +138,11 @@ export function AssignPlanDialog({
       }
       triggerProps={{ variant: primary ? "default" : "secondary" }}
       title="Assign plan"
-      submit="Assign & record payment"
+      submit="Assign plan"
       submitIcon={faCheck}
       submitDisabled={plans.length === 0}
       action={assignSubscriptionAction}
-      success="Plan assigned and payment recorded"
+      success="Plan assigned"
     >
       <input type="hidden" name="memberId" value={memberId} />
       {hasValidPlan ? (
@@ -139,7 +153,13 @@ export function AssignPlanDialog({
       ) : null}
       <div className="space-y-1">
         <Label htmlFor="planId">Plan</Label>
-        <NativeSelect id="planId" name="planId" required>
+        <NativeSelect
+          id="planId"
+          name="planId"
+          required
+          value={plan?.id ?? ""}
+          onChange={(e) => setPlanId(Number(e.target.value))}
+        >
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
@@ -147,9 +167,55 @@ export function AssignPlanDialog({
           ))}
         </NativeSelect>
       </div>
+      {plan ? (
+        <PaymentFields
+          key={plan.id}
+          id="assign"
+          dueCents={plan.priceCents}
+          money={money}
+        />
+      ) : null}
+    </FormDialog>
+  );
+}
+
+/** Money against an outstanding balance. */
+export function RecordPaymentDialog({
+  memberId,
+  memberName,
+  balanceCents,
+  money,
+}: {
+  memberId: number;
+  memberName: string;
+  balanceCents: number;
+  money: MoneySettings;
+}) {
+  return (
+    <FormDialog
+      trigger={
+        <>
+          <FaIcon icon={faMoneyBill} />
+          Record payment
+        </>
+      }
+      triggerProps={{ variant: "secondary" }}
+      title={`Payment from ${memberName}`}
+      submit="Record payment"
+      submitIcon={faCheck}
+      action={recordPaymentAction}
+      success="Payment recorded"
+    >
+      <input type="hidden" name="memberId" value={memberId} />
+      <PaymentFields
+        key={balanceCents}
+        id="record"
+        dueCents={Math.max(0, balanceCents)}
+        money={money}
+      />
       <div className="space-y-1">
-        <Label htmlFor="method">Payment method</Label>
-        <PaymentMethodSelect id="method" />
+        <Label htmlFor="note">Note</Label>
+        <Input id="note" name="note" />
       </div>
     </FormDialog>
   );

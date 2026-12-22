@@ -2,6 +2,7 @@ import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
+  charges,
   members,
   payments,
   plans,
@@ -91,6 +92,7 @@ export const MEMBER_FILTERS = [
   "expired",
   "frozen",
   "none",
+  "owes",
 ] as const;
 export type MemberFilter = (typeof MEMBER_FILTERS)[number];
 
@@ -116,6 +118,9 @@ function memberCondition(filter: MemberFilter, today: string) {
       );
     case "frozen":
       return paused;
+    case "owes":
+      return sql`(select coalesce(sum(amount_cents), 0) from charges where charges.member_id = ${members.id})
+        > (select coalesce(sum(amount_cents), 0) from payments where payments.member_id = ${members.id})`;
     case "expired":
       return and(
         sql`not ${paused}`,
@@ -256,7 +261,105 @@ export async function getMemberDetail(id: number, paymentLimit = PAGE_SIZE) {
       .limit(paymentLimit),
   );
 
-  return { member, subscriptions: subs, payments: pays, paymentCount };
+  const chargeWhere = and(
+    eq(charges.memberId, id),
+    eq(charges.gymId, gymId),
+  );
+  const chargeCount =
+    (
+      await qGet(
+        db.select({ c: sql<number>`count(*)` }).from(charges).where(chargeWhere),
+      )
+    )?.c ?? 0;
+  const asked = await qAll(
+    db
+      .select()
+      .from(charges)
+      .where(chargeWhere)
+      .orderBy(desc(charges.chargedAt), desc(charges.id))
+      .limit(paymentLimit),
+  );
+  // One list of both, newest first; a charge sits under its own payment.
+  const timeline = [
+    ...pays.map((p) => ({
+      key: `payment-${p.id}`,
+      kind: "payment" as const,
+      at: p.paidAt,
+      note: p.note,
+      amountCents: p.amountCents,
+      method: p.method,
+      tenderedCurrency: p.tenderedCurrency,
+      tenderedAmount: p.tenderedAmount,
+    })),
+    ...asked.map((c) => ({
+      key: `charge-${c.id}`,
+      kind: "charge" as const,
+      at: c.chargedAt,
+      note: c.note,
+      amountCents: c.amountCents,
+      method: null,
+      tenderedCurrency: null,
+      tenderedAmount: null,
+    })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at) || b.kind.localeCompare(a.kind))
+    .slice(0, paymentLimit);
+  const balances = await getBalances([id]);
+
+  return {
+    member,
+    subscriptions: subs,
+    timeline,
+    timelineCount: paymentCount + chargeCount,
+    balanceCents: balances.get(id) ?? 0,
+  };
+}
+
+/** What each of these members owes; negative means credit. */
+export async function getBalances(memberIds: number[]) {
+  const balances = new Map<number, number>();
+  if (!memberIds.length) return balances;
+  const db = await getOperationalDb();
+  for (const [table, sign] of [
+    [charges, 1],
+    [payments, -1],
+  ] as const) {
+    const rows = await qAll(
+      db
+        .select({
+          memberId: table.memberId,
+          total: sql<number>`sum(${table.amountCents})`,
+        })
+        .from(table)
+        .where(inArray(table.memberId, memberIds))
+        .groupBy(table.memberId),
+    );
+    for (const row of rows) {
+      balances.set(
+        row.memberId,
+        (balances.get(row.memberId) ?? 0) + sign * row.total,
+      );
+    }
+  }
+  return balances;
+}
+
+/** The sum of what members owe; one member's credit does not reduce it. */
+export async function getTotalOwed() {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const row = await qGet(
+    db
+      .select({ owed: sql<number>`coalesce(sum(balance), 0)` })
+      .from(
+        sql`(select sum(cents) as balance from (
+          select member_id, amount_cents as cents from charges where gym_id = ${gymId}
+          union all
+          select member_id, -amount_cents from payments where gym_id = ${gymId}
+        ) group by member_id having sum(cents) > 0)`,
+      ),
+  );
+  return row?.owed ?? 0;
 }
 
 export async function listPlans(activeOnly = false) {

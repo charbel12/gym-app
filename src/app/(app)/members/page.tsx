@@ -15,11 +15,13 @@ import {
   memberState,
   subscriptionState,
 } from "@/lib/membership";
+import { formatMoney } from "@/lib/money";
 import { planOptions } from "@/lib/plan-label";
 import {
   MEMBER_FILTERS,
   PAGE_SIZE,
   countMembersByFilter,
+  getBalances,
   getMember,
   getMemberSubscriptions,
   getSettings,
@@ -37,6 +39,7 @@ const FILTER_NAMES: Record<MemberFilter, string> = {
   expired: "Expired",
   frozen: "Frozen",
   none: "No plan",
+  owes: "Owes money",
 };
 
 export default async function MembersPage({
@@ -62,6 +65,7 @@ export default async function MembersPage({
   const subs = await getMemberSubscriptions(members.map((m) => m.id));
   const settings = await getSettings();
   const today = await getToday();
+  const balances = await getBalances(members.map((m) => m.id));
   const plans = planOptions(await listPlans(true), settings);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   // The selected member may be on another page or outside the search.
@@ -93,6 +97,10 @@ export default async function MembersPage({
             key={params.add ?? "closed"}
             mode="create"
             plans={plans}
+            money={{
+              currency: settings.currency,
+              usdToLbpRate: settings.usdToLbpRate,
+            }}
             defaultOpen={Boolean(params.add)}
           />
         }
@@ -173,10 +181,14 @@ export default async function MembersPage({
                     </span>,
                     m.phone ?? "—",
                     sub?.planName ?? "—",
-                    <StatusBadge
-                      key="status"
-                      status={memberState(m, own, today)}
-                    />,
+                    <span key="status" className="inline-flex flex-col items-start">
+                      <StatusBadge status={memberState(m, own, today)} />
+                      {(balances.get(m.id) ?? 0) > 0 ? (
+                        <span className="text-xs font-semibold text-danger">
+                          Owes {formatMoney(balances.get(m.id)!, settings)}
+                        </span>
+                      ) : null}
+                    </span>,
                     sub && sub.status !== "frozen"
                       ? daysLeftLabel(sub.endDate, today)
                       : "—",

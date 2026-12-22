@@ -58,6 +58,15 @@ function revalidateAll() {
   revalidatePath("/", "layout");
 }
 
+function paymentFields(formData: FormData) {
+  const amount = formData.get("amountPaid");
+  return {
+    method: String(formData.get("method") || "cash"),
+    amountPaid: amount === null ? undefined : String(amount),
+    paidCurrency: String(formData.get("paidCurrency") || "USD"),
+  };
+}
+
 async function afterMutation() {
   const mode = await getAppMode();
   if (mode === "cloud" && !isHostedProcess()) {
@@ -200,7 +209,7 @@ export async function createMemberAction(formData: FormData) {
     phone: String(formData.get("phone") || "") || undefined,
     notes: String(formData.get("notes") || "") || undefined,
     planId: planIdRaw ? Number(planIdRaw) : 0,
-    method: String(formData.get("method") || "cash"),
+    ...paymentFields(formData),
   });
   if ("error" in result && result.error) return result;
   await afterMutation();
@@ -271,7 +280,7 @@ export async function assignSubscriptionAction(formData: FormData) {
   const result = await assignSubscription({
     memberId: Number(formData.get("memberId")),
     planId: Number(formData.get("planId")),
-    method: String(formData.get("method") || "cash"),
+    ...paymentFields(formData),
   });
   if ("error" in result && result.error) return result;
   await afterMutation();
@@ -283,7 +292,7 @@ export async function renewSubscriptionAction(formData: FormData) {
   if ("error" in actor) return actor;
   const result = await renewSubscription({
     subscriptionId: Number(formData.get("subscriptionId")),
-    method: String(formData.get("method") || "cash"),
+    ...paymentFields(formData),
   });
   if ("error" in result && result.error) return result;
   await afterMutation();
@@ -344,6 +353,7 @@ export async function completeSaleAction(formData: FormData) {
   const result = await completeSale({
     items,
     method: String(formData.get("method") || "cash"),
+    paidCurrency: String(formData.get("paidCurrency") || "USD"),
   });
   if ("error" in result && result.error) return result;
   await afterMutation();
@@ -355,8 +365,7 @@ export async function recordPaymentAction(formData: FormData) {
   if ("error" in actor) return actor;
   const result = await recordPayment({
     memberId: Number(formData.get("memberId")),
-    amount: String(formData.get("amount") || "0"),
-    method: String(formData.get("method") || "cash"),
+    ...paymentFields(formData),
     note: String(formData.get("note") || "") || undefined,
   });
   if ("error" in result && result.error) return result;

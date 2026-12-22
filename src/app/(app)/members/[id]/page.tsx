@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   AssignPlanDialog,
   FreezeButton,
+  RecordPaymentDialog,
   RenewDialog,
 } from "@/components/subscriptions/subscription-actions";
 import { gymDate } from "@/lib/dates";
@@ -46,7 +47,12 @@ export default async function MemberDetailPage({
   const settings = await getSettings();
   const today = await getToday();
   const plans = planOptions(await listPlans(true), settings);
-  const { member, subscriptions, payments, paymentCount } = detail;
+  const { member, subscriptions, timeline, timelineCount, balanceCents } =
+    detail;
+  const money = {
+    currency: settings.currency,
+    usdToLbpRate: settings.usdToLbpRate,
+  };
 
   // What the front desk most likely wants to renew: the current one, or the
   // one that ended last.
@@ -73,7 +79,8 @@ export default async function MemberDetailPage({
       subscriptionId={s.id}
       memberName={member.fullName}
       planName={s.planName}
-      price={formatMoney(s.planPriceCents, settings)}
+      priceCents={s.planPriceCents}
+      money={money}
       newEndDate={renewalEnd(s, s.planDurationDays, today)}
     />
   );
@@ -93,6 +100,18 @@ export default async function MemberDetailPage({
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={memberState(member, subscriptions, today)} />
             <span className="tabular-nums">{remaining}</span>
+            {balanceCents ? (
+              <span
+                className={
+                  balanceCents > 0
+                    ? "font-semibold text-danger tabular-nums"
+                    : "font-semibold text-success tabular-nums"
+                }
+              >
+                {balanceCents > 0 ? "Owes" : "Credit"}{" "}
+                {formatMoney(Math.abs(balanceCents), settings)}
+              </span>
+            ) : null}
             {member.phone ? <span>{member.phone}</span> : null}
             {member.email ? <span>{member.email}</span> : null}
           </span>
@@ -100,9 +119,18 @@ export default async function MemberDetailPage({
         action={
           <div className="flex flex-wrap items-center gap-2">
             {main ? renew(main) : null}
+            {balanceCents > 0 ? (
+              <RecordPaymentDialog
+                memberId={member.id}
+                memberName={member.fullName}
+                balanceCents={balanceCents}
+                money={money}
+              />
+            ) : null}
             <AssignPlanDialog
               memberId={member.id}
               plans={plans}
+              money={money}
               hasValidPlan={hasValidPlan}
               primary={!main}
             />
@@ -152,43 +180,60 @@ export default async function MemberDetailPage({
           )}
         </Panel>
 
-        <Panel title="Payment history" flush>
-          {payments.length === 0 ? (
-            <p className="p-4 text-sm text-subtle">No payments yet.</p>
+        <Panel title="Charges and payments" flush>
+          {timeline.length === 0 ? (
+            <p className="p-4 text-sm text-subtle">Nothing yet.</p>
           ) : (
             <DataTable
               columns={[
                 { header: "Date" },
-                { header: "Note" },
-                { header: "Method" },
+                { header: "What" },
+                { header: "Paid with" },
                 { header: "Amount", end: true },
               ]}
-              rows={payments.map((p) => ({
-                key: p.id,
+              rows={timeline.map((entry) => ({
+                key: entry.key,
                 cells: [
-                  gymDate(p.paidAt, settings.timezone),
-                  p.note || "Payment",
-                  <span key="method" className="capitalize">
-                    {p.method}
+                  gymDate(entry.at, settings.timezone),
+                  <span key="what">
+                    <span className="block">
+                      {entry.kind === "charge" ? "Charged" : "Paid"}
+                    </span>
+                    <span className="block text-xs text-subtle">
+                      {entry.note}
+                    </span>
                   </span>,
+                  entry.method ? (
+                    <span key="method" className="capitalize">
+                      {entry.method}
+                      {entry.tenderedCurrency === "LBP" &&
+                      entry.tenderedAmount !== null
+                        ? ` · LBP ${entry.tenderedAmount.toLocaleString("en-US")}`
+                        : ""}
+                    </span>
+                  ) : (
+                    "—"
+                  ),
                   <MoneyText
                     key="amount"
-                    cents={p.amountCents}
+                    cents={entry.amountCents}
                     money={settings}
-                    className="font-medium"
+                    className={
+                      entry.kind === "payment" ? "font-semibold" : "text-subtle"
+                    }
                   />,
                 ],
               }))}
             />
           )}
-          {paymentCount > payments.length ? (
+          {timelineCount > timeline.length ? (
             <Link
               href={`/members/${member.id}?payments=${paymentLimit + PAGE_SIZE}`}
               prefetch={false}
               scroll={false}
               className="m-4 inline-block text-sm font-medium underline"
             >
-              Show more ({paymentCount - payments.length} older)
+              Show more ({timelineCount - timeline.length} older)
             </Link>
           ) : null}
         </Panel>
