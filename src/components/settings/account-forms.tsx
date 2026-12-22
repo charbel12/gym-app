@@ -49,7 +49,7 @@ export function ChangePasswordForm() {
           name="nextPassword"
           type="password"
           required
-          minLength={6}
+          minLength={8}
           className="h-9"
         />
       </div>
@@ -108,7 +108,7 @@ export function AddDeskUserForm() {
           name="password"
           type="password"
           required
-          minLength={6}
+          minLength={8}
           className="h-9"
         />
       </div>
@@ -157,7 +157,7 @@ export function ResetDeskPasswordForm({ userId }: { userId: number }) {
           name="password"
           type="password"
           required
-          minLength={6}
+          minLength={8}
           className="h-8"
         />
       </div>

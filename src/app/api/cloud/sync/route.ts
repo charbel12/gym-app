@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { assertSameOriginMutation } from "@/lib/csrf";
-import { readCloudSessionToken } from "@/lib/auth";
-import {
-  applyChanges,
-  collectChangesSince,
-  type SyncChange,
-} from "@/data/sync";
+import { readSessionUser } from "@/lib/auth";
+import { collectChangesSince } from "@/data/sync";
+import { applyClientChanges } from "@/data/sync-policy";
 import { getHostedDb } from "@/db/hosted";
 import { isHostedProcess } from "@/db";
 
@@ -26,12 +23,13 @@ export async function POST(request: Request) {
     return blocked;
   }
 
-  const session = readCloudSessionToken(tokenFrom(request));
+  const hosted = await getHostedDb();
+  const session = await readSessionUser(tokenFrom(request), hosted);
   if (!session) {
     return NextResponse.json({ error: "Cloud sign-in required" }, { status: 401 });
   }
 
-  let body: { changes?: SyncChange[]; cursor?: string | null };
+  let body: { changes?: unknown; cursor?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -39,21 +37,25 @@ export async function POST(request: Request) {
   }
 
   try {
-    const hosted = await getHostedDb();
-    if (body.changes?.length) {
-      await applyChanges(hosted, body.changes, session.gymId);
-    }
-    const pulled = await collectChangesSince(body.cursor ?? null, session.gymId);
+    const rejected = await applyClientChanges(
+      hosted,
+      Array.isArray(body?.changes) ? body.changes : [],
+      session,
+    );
+    const pulled = await collectChangesSince(
+      typeof body?.cursor === "string" ? body.cursor : null,
+      session.gymId,
+    );
     return NextResponse.json({
       ok: true,
       hosted: isHostedProcess(),
       changes: pulled.changes,
       cursor: pulled.cursor,
+      rejected,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Sync failed";
-    const status = message.includes("outside gym") ? 400 : 500;
-    return NextResponse.json({ error: message }, { status });
+    console.error("Sync failed:", error);
+    return NextResponse.json({ error: "Sync failed" }, { status: 500 });
   }
 }
 

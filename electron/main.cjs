@@ -28,7 +28,6 @@ function getDataDir() {
 
 const CLOUD_ENV_KEYS = [
   "SPRING_CLUB_CLOUD_URL",
-  "SPRING_CLUB_SESSION_SECRET",
   "SPRING_CLUB_MODE",
   "TURSO_DATABASE_URL",
   "TURSO_AUTH_TOKEN",
@@ -200,7 +199,8 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    // Never hand file: or custom-protocol links to the operating system.
+    if (url.startsWith("https:")) shell.openExternal(url);
     return { action: "deny" };
   });
 

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import {
   migrateSqlite,
   MIGRATE_ALTERS,
+  MIGRATE_BASE_ROWS,
   MIGRATE_INDEXES,
   MIGRATE_SQL,
 } from "./migrate";
@@ -85,6 +86,7 @@ async function migrateLibsql(client: LibsqlClient) {
     sql: `INSERT OR IGNORE INTO gyms (id, name, mode, created_at) VALUES (1, 'Spring Club', 'cloud', ?)`,
     args: [now],
   });
+  await client.execute(MIGRATE_BASE_ROWS);
   await client.execute(
     `INSERT INTO sync_state (gym_id, status, hosted_kind)
      SELECT 1, 'idle', 'turso'

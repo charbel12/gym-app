@@ -17,7 +17,6 @@ import {
 import { formatMoney } from "@/lib/money";
 import {
   PAGE_SIZE,
-  ensureSeeded,
   getMemberDetail,
   getSettings,
   listPlans,
@@ -30,7 +29,6 @@ export default async function MemberDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ payments?: string }>;
 }) {
-  await ensureSeeded();
   const { id } = await params;
   const requested = Math.floor(Number((await searchParams).payments));
   const paymentLimit = requested > PAGE_SIZE ? requested : PAGE_SIZE;

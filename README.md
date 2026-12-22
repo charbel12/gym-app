@@ -13,7 +13,7 @@ Primary delivery is a **Windows desktop installer**. The same Next app can run i
 
 ## Local only
 
-Default mode. Data stays in SQLite. Sign in with the shared admin password.
+Default mode. Data stays in SQLite. On first run you choose the shared admin password.
 
 ```bash
 npm install
@@ -21,12 +21,12 @@ npm run db:seed
 npm run dev
 ```
 
-Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and sign in with `forge-admin`.
+Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and choose a password. `db:seed` loads demo data and refuses to run on a database that already has members or sales (`-- --force` overrides it and deletes everything).
 
 - Dev / repo data: `data/gym.sqlite`
 - Windows install: `%APPDATA%\spring-club\data\gym.sqlite`
 - Switch modes from the sidebar or **Settings** (owner / local admin)
-- Change the local admin password from **Settings**. Until then the default stays `forge-admin`. After a change, the stored hash is used instead of `FORGE_ADMIN_PASSWORD`.
+- Change the local admin password from **Settings**. A saved password replaces `FORGE_ADMIN_PASSWORD`. There is no built-in default password.
 
 Local mode does not need Turso, a cloud URL, or a network.
 
@@ -35,7 +35,7 @@ Local mode does not need Turso, a cloud URL, or a network.
 Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes. Pages never wait for the network: the desk syncs in the background after each write, every minute, and when the connection returns.
 
 1. In the desk app, choose **Cloud** (sidebar or Settings). You will be signed out.
-2. Sign in with a gym user. Default owner: `owner@springclub.local` / `forge-admin`.
+2. Sign in with a gym user. With `SPRING_CLUB_CLOUD_URL` set, the desk signs in on the server; offline, accounts that have signed in on that PC before still work. Without a server URL, a new desk asks you to create the owner.
 3. Watch sync status in the sidebar: synced / pending / error / offline.
 4. Owners add desk users and reset desk passwords from **Settings**. Anyone signed in can change their own password.
 
@@ -46,6 +46,8 @@ Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an 
 | Local admin | Full desk, including mode switch and local password change |
 | Cloud owner | Full desk, plan catalog, add desk users, reset desk passwords, switch mode on the desk |
 | Cloud desk | Members, subscriptions, inventory, sell, payments, own password. Cannot switch mode, edit plans, or manage users |
+
+The server checks every synced change against the signed-in role (`src/data/sync-policy.ts`), never sends password hashes, and binds `gym_id` to the session gym. A password or role change ends older sessions, and five failed sign-ins pause that account for 15 minutes.
 
 Sync apply binds every payload `gym_id` to the signed-in session gym. `/api/cloud/status` and `/api/cloud/sync` require a cloud session cookie or Bearer token.
 
@@ -61,9 +63,10 @@ Picked because it speaks SQLite, matching the local schema and `gym_id` rows.
 | `TURSO_AUTH_TOKEN` | Turso auth token |
 | `SPRING_CLUB_HOSTED=1` | This process is the hosted web app (talks to the hosted DB) |
 | `SPRING_CLUB_CLOUD_URL` | Desk sync target, e.g. `https://gym.example.com` |
-| `SPRING_CLUB_SESSION_SECRET` | Signs cloud session cookies |
+| `SPRING_CLUB_SESSION_SECRET` | Signs sessions. Required on the hosted app; a desk generates its own. If you used to copy it to desks, change it on the server and delete it from their `cloud.env` |
+| `SPRING_CLUB_OWNER_EMAIL` / `SPRING_CLUB_OWNER_PASSWORD` | Hosted app: first owner, used only when there are no accounts |
 | `SPRING_CLUB_MODE` | Optional override: `local` or `cloud` |
-| `FORGE_ADMIN_PASSWORD` | Local-only admin password (default `forge-admin`) |
+| `FORGE_ADMIN_PASSWORD` | Optional local admin password, until one is saved in the app |
 
 If `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` are missing, cloud mode uses a **mock hosted SQLite file** at `data/hosted.sqlite` (or `%APPDATA%\spring-club\data\hosted.sqlite`). The app still loads, login works, and the UI shows the fallback.
 
@@ -76,7 +79,7 @@ SPRING_CLUB_HOSTED=1 TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm ru
 SPRING_CLUB_HOSTED=1 TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… npm start
 ```
 
-The owner can open the gym in a browser. The desk installer stays the offline-capable client and syncs to `SPRING_CLUB_CLOUD_URL`. Use the same `SPRING_CLUB_SESSION_SECRET` on the hosted app and the desk so sync tokens verify.
+The owner can open the gym in a browser. The desk installer stays the offline-capable client and syncs to `SPRING_CLUB_CLOUD_URL`. Set `SPRING_CLUB_SESSION_SECRET` on the hosted app only; the desk signs in there and keeps the token it receives.
 
 ## Windows installer
 
@@ -94,7 +97,7 @@ Installer output:
 Install, then launch **Spring Club Admin** from the Start Menu or desktop shortcut.
 
 - Data lives in `%APPDATA%\spring-club\data\gym.sqlite` (survives app updates)
-- Default local password: `forge-admin`
+- The first launch asks you to choose a password
 - Local mode needs no browser or cloud account
 - For cloud on the desk, set `SPRING_CLUB_CLOUD_URL` (and Turso vars on the hosted app) before launch, or write those keys into `%APPDATA%\spring-club\cloud.env` (see `electron/cloud.env.example`). Electron loads that file when the packaged server starts. Process env wins if both are set
 

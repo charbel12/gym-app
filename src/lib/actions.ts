@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import {
@@ -8,10 +9,19 @@ import {
   createCloudSession,
   createLocalSession,
   getSyncToken,
+  setLocalPasswordHash,
+  signInDesk,
   verifyCloudUser,
   verifyPassword,
 } from "@/lib/auth";
-import { getAppMode } from "@/data/context";
+import { MIN_PASSWORD_LENGTH, hashPassword } from "@/lib/password";
+import {
+  TOO_MANY_ATTEMPTS,
+  clearAttempts,
+  takeAttempt,
+} from "@/lib/rate-limit";
+import { getSetupKind } from "@/lib/setup";
+import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
   adjustStock,
   assignSubscription,
@@ -19,6 +29,7 @@ import {
   changeLocalPassword,
   completeSale,
   createDeskUser,
+  createFirstOwner,
   createMember,
   createPlan,
   createProduct,
@@ -33,7 +44,7 @@ import {
   updateMember,
   updatePlan,
 } from "@/data/mutations";
-import { runDeskSync } from "@/data/sync";
+import { flushDeskSync, runDeskSync } from "@/data/sync";
 import { isHostedProcess } from "@/db";
 import { requireActor, requireOwner } from "@/lib/permissions";
 
@@ -54,29 +65,68 @@ async function afterMutation() {
   revalidateAll();
 }
 
+const loginError = (message: string): never =>
+  redirect("/login?error=" + encodeURIComponent(message));
+
 export async function loginAction(formData: FormData) {
-  const mode = await getAppMode();
-  if (mode === "cloud") {
-    const email = String(formData.get("email") || "");
-    const password = String(formData.get("password") || "");
-    const user = await verifyCloudUser(email, password);
-    if (!user) {
-      redirect("/login?error=" + encodeURIComponent("Incorrect email or password"));
-    }
-    await createCloudSession({
-      userId: user.id,
-      gymId: user.gymId,
-      email: user.email,
-      role: user.role,
-    });
+  const cloud = (await getAppMode()) === "cloud";
+  const email = cloud ? String(formData.get("email") || "") : "local admin";
+  const password = String(formData.get("password") || "");
+  const from = await headers();
+  if (!takeAttempt(email, from)) loginError(TOO_MANY_ATTEMPTS);
+  const wrong = () =>
+    loginError(cloud ? "Incorrect email or password" : "Incorrect password");
+
+  if (!cloud) {
+    if (!(await verifyPassword(password))) wrong();
+    clearAttempts(email, from);
+    await createLocalSession();
     redirect("/");
   }
 
-  const password = String(formData.get("password") || "");
-  if (!(await verifyPassword(password))) {
-    redirect("/login?error=" + encodeURIComponent("Incorrect password"));
+  let userId: number;
+  if (cloudServerUrl()) {
+    const result = await signInDesk(email, password);
+    if (!result.ok) {
+      if (result.reason === "limited") loginError(TOO_MANY_ATTEMPTS);
+      return wrong();
+    }
+    userId = result.userId;
+  } else {
+    const user = await verifyCloudUser(email, password);
+    if (!user) return wrong();
+    userId = user.id;
   }
-  await createLocalSession();
+  clearAttempts(email, from);
+  await createCloudSession(userId);
+  redirect("/");
+}
+
+export async function setupAction(formData: FormData) {
+  const kind = await getSetupKind();
+  if (!kind) redirect("/login");
+  const fail = (message: string): never =>
+    redirect("/setup?error=" + encodeURIComponent(message));
+  const password = String(formData.get("password") || "");
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    fail(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+  if (password !== String(formData.get("confirm") || "")) {
+    fail("The two passwords are different");
+  }
+
+  if (kind === "local") {
+    await setLocalPasswordHash(await hashPassword(password));
+    await createLocalSession();
+  } else {
+    const result = await createFirstOwner({
+      email: String(formData.get("email") || ""),
+      password,
+    });
+    if ("error" in result) return fail(result.error ?? "Could not create the account");
+    await createCloudSession(result.userId);
+    await afterMutation();
+  }
   redirect("/");
 }
 
@@ -341,6 +391,19 @@ export async function changePasswordAction(formData: FormData) {
       nextPassword,
     });
     if ("error" in result && result.error) return result;
+    await createCloudSession(session.userId);
+    if (cloudServerUrl()) {
+      // The server ends old tokens, so send the change and sign in again. Keep
+      // the old token if it did not arrive, so a later sync can still send it.
+      const sent = await flushDeskSync(await getSyncToken());
+      if (!sent || !(await signInDesk(session.email, nextPassword)).ok) {
+        revalidateAll();
+        return {
+          error:
+            "Saved on this PC, but not yet confirmed by the server. It will be sent on the next sync.",
+        };
+      }
+    }
     await afterMutation();
     return result;
   }

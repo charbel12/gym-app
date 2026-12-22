@@ -1,7 +1,6 @@
 export {
   PAGE_SIZE,
   clampPage,
-  ensureSeeded,
   getDashboard,
   getMember,
   getMemberDetail,

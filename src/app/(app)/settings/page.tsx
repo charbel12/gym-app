@@ -11,14 +11,13 @@ import { getSyncStatus } from "@/data/sync";
 import { isHostedProcess } from "@/data/context";
 import { getHostedKind, hasTursoSecrets } from "@/db/hosted";
 import { getActor, isOwnerRole } from "@/lib/permissions";
-import { ensureSeeded, getSettings, listUsers } from "@/lib/queries";
+import { getSettings, listUsers } from "@/lib/queries";
 
 export default async function SettingsPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await ensureSeeded();
   const settings = await getSettings();
   const mode = await getAppMode();
   const status = await getSyncStatus();
@@ -101,7 +100,7 @@ export default async function SettingsPage({
         <p className="mb-4 text-sm text-[var(--sc-subtle)]">
           {mode === "cloud"
             ? "Change the password for the signed-in cloud account."
-            : "The default local desk password stays forge-admin until you change it here. After a change, the stored hash is used instead of FORGE_ADMIN_PASSWORD."}
+            : "Change the password for this PC. Other local sessions are signed out."}
         </p>
         <div className="max-w-sm">
           <ChangePasswordForm />

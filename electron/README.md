@@ -12,6 +12,6 @@ The desk process inherits `process.env`, then fills missing cloud keys from `clo
 2. The `data/cloud.env` file under that same userData directory
 3. In unpackaged Electron, `data/cloud.env` in the repo
 
-Copy `electron/cloud.env.example`. Set `SPRING_CLUB_CLOUD_URL` to the hosted app and `SPRING_CLUB_SESSION_SECRET` to the same value the hosted app uses. Do not put real tokens in the repository.
+Copy `electron/cloud.env.example`. Set `SPRING_CLUB_CLOUD_URL` to the hosted app; the desk signs in there, so no secret is shared. Do not put real tokens in the repository.
 
 If `cloud.env` is missing and no URL is set, cloud mode still runs against the local hosted SQLite mock.

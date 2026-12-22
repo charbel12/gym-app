@@ -1,7 +1,6 @@
 import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
-import { seedDatabase } from "@/db/seed";
 import {
   members,
   payments,
@@ -14,9 +13,7 @@ import {
   users,
 } from "@/db/schema";
 import { currentGymId, readSettingsRow } from "./context";
-import { qAll, qGet, qRun } from "./exec";
-import { hashUserPassword } from "@/lib/auth";
-import { newRowId } from "./ids";
+import { qAll, qGet } from "./exec";
 
 function addDaysIso(base: string, days: number) {
   const d = new Date(`${base}T00:00:00Z`);
@@ -545,37 +542,4 @@ export async function listUsers() {
       .where(eq(users.gymId, currentGymId()))
       .orderBy(asc(users.email)),
   );
-}
-
-async function ensureDefaultOwner() {
-  const db = await getOperationalDb();
-  const existing = await qGet(db.select().from(users).limit(1));
-  if (existing) return;
-  const ts = new Date().toISOString();
-  await qRun(
-    db.insert(users).values({
-      id: newRowId(),
-      gymId: currentGymId(),
-      email: "owner@springclub.local",
-      passwordHash: hashUserPassword("owner@springclub.local", "forge-admin"),
-      role: "owner",
-      createdAt: ts,
-      updatedAt: ts,
-    }),
-  );
-}
-
-let seedChecked = false;
-
-export async function ensureSeeded() {
-  if (seedChecked) return;
-  const db = await getOperationalDb();
-  const count = (
-    await qGet(db.select({ c: sql<number>`count(*)` }).from(members))
-  )?.c;
-  if (!count) {
-    await seedDatabase();
-  }
-  await ensureDefaultOwner();
-  seedChecked = true;
 }

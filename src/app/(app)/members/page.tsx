@@ -17,7 +17,6 @@ import { MemberForms } from "@/components/members/member-forms";
 import { Pagination } from "@/components/pagination";
 import {
   PAGE_SIZE,
-  ensureSeeded,
   getMember,
   getMemberSubscriptions,
   getSettings,
@@ -30,7 +29,6 @@ export default async function MembersPage({
 }: {
   searchParams: Promise<{ q?: string; id?: string; page?: string }>;
 }) {
-  await ensureSeeded();
   const params = await searchParams;
   const { rows: members, total, page } = await listMembers(
     params.q,

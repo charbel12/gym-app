@@ -10,10 +10,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatMoney } from "@/lib/money";
-import { ensureSeeded, getDashboard, getSettings } from "@/lib/queries";
+import { getDashboard, getSettings } from "@/lib/queries";
 
 export default async function DashboardPage() {
-  await ensureSeeded();
   const settings = await getSettings();
   const data = await getDashboard();
   const maxBar = Math.max(

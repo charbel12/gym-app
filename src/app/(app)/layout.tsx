@@ -8,7 +8,7 @@ import { getSyncStatus } from "@/data/sync";
 import { isHostedProcess } from "@/data/context";
 import { isAuthenticated } from "@/lib/auth";
 import { getActor, isOwnerRole } from "@/lib/permissions";
-import { ensureSeeded, getSettings } from "@/lib/queries";
+import { getSettings } from "@/lib/queries";
 
 export default async function AppLayout({
   children,
@@ -19,7 +19,6 @@ export default async function AppLayout({
   if (!(await isAuthenticated())) {
     redirect("/login");
   }
-  await ensureSeeded();
   const settings = await getSettings();
   const mode = await getAppMode();
   // Local state only: the network is never on the path of a page render.

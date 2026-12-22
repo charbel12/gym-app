@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getLocalDb } from "@/db/local";
 import { syncOutbox, syncState } from "@/db/schema";
 import { currentGymId, isDeskCloud } from "./context";
+import { withoutDeviceFields } from "./device-fields";
 import { qAll, qGet, qRun } from "./exec";
 
 function nowIso() {
@@ -23,7 +24,9 @@ export async function enqueueOutbox(
       entity,
       entityId,
       op,
-      payload: JSON.stringify(payload),
+      payload: JSON.stringify(
+        withoutDeviceFields(entity, payload as Record<string, unknown>),
+      ),
       createdAt: nowIso(),
       attempts: 0,
     }),

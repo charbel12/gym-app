@@ -19,6 +19,10 @@ export const users = sqliteTable("users", {
   role: text("role", { enum: ["owner", "desk"] })
     .notNull()
     .default("desk"),
+  /** Raised on a password or role change; older sessions stop working. */
+  sessionVersion: integer("session_version").notNull().default(0),
+  /** This device only: last successful server sign-in, for offline use. */
+  localLoginAt: text("local_login_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
@@ -37,6 +41,7 @@ export const settings = sqliteTable("settings", {
     .notNull()
     .default("Ghassan Kharrat|Waddad Kharrat|Karl Kharrat"),
   adminPasswordHash: text("admin_password_hash"),
+  sessionVersion: integer("session_version").notNull().default(0),
   mode: text("mode", { enum: ["local", "cloud"] })
     .notNull()
     .default("local"),

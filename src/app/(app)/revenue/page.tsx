@@ -15,7 +15,6 @@ import { formatMoney } from "@/lib/money";
 import { Pagination } from "@/components/pagination";
 import {
   PAGE_SIZE,
-  ensureSeeded,
   getRevenue,
   getSettings,
   sqlDaysAgo,
@@ -27,7 +26,6 @@ export default async function RevenuePage({
 }: {
   searchParams: Promise<{ from?: string; to?: string; page?: string }>;
 }) {
-  await ensureSeeded();
   const params = await searchParams;
   const today = sqlToday();
   const defaultFrom = sqlDaysAgo(30);

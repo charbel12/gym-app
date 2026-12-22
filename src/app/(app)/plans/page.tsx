@@ -14,7 +14,6 @@ import Link from "next/link";
 import { Pagination } from "@/components/pagination";
 import {
   PAGE_SIZE,
-  ensureSeeded,
   getSettings,
   listLiveSubscriptions,
   listPlans,
@@ -26,7 +25,6 @@ export default async function PlansPage({
 }: {
   searchParams: Promise<{ filter?: string; page?: string }>;
 }) {
-  await ensureSeeded();
   const params = await searchParams;
   const expiringOnly = params.filter === "expiring";
   const plans = await listPlans();

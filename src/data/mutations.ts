@@ -19,13 +19,13 @@ import { enqueueOutbox } from "./outbox";
 import { newRowId } from "./ids";
 import { getSettings } from "./queries";
 import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
+import { setLocalPasswordHash, verifyPassword } from "@/lib/auth";
 import {
+  MIN_PASSWORD_LENGTH,
+  checkPassword,
   hashPassword,
-  hashUserPassword,
-  safeEqual,
-  setLocalPasswordHash,
-  verifyPassword,
-} from "@/lib/auth";
+  legacyUserInput,
+} from "@/lib/password";
 
 function nowIso() {
   return formatISO(new Date());
@@ -781,7 +781,7 @@ export async function createDeskUser(input: {
   const email = normalizeEmail(input.email);
   const password = input.password;
   if (!email || !email.includes("@")) return { error: "Enter a valid email" };
-  if (password.length < 6) return { error: "Password must be at least 6 characters" };
+  if (password.length < MIN_PASSWORD_LENGTH) return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   const db = await getOperationalDb();
   const gymId = currentGymId();
   const existing = await qGet(
@@ -799,7 +799,7 @@ export async function createDeskUser(input: {
         id: newRowId(),
         gymId,
         email,
-        passwordHash: hashUserPassword(email, password),
+        passwordHash: await hashPassword(password),
         role: "desk",
         createdAt: ts,
         updatedAt: ts,
@@ -815,8 +815,8 @@ export async function setDeskUserPassword(input: {
   userId: number;
   password: string;
 }) {
-  if (input.password.length < 6) {
-    return { error: "Password must be at least 6 characters" };
+  if (input.password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   }
   const db = await getOperationalDb();
   const gymId = currentGymId();
@@ -833,7 +833,8 @@ export async function setDeskUserPassword(input: {
     db
       .update(users)
       .set({
-        passwordHash: hashUserPassword(user.email, input.password),
+        passwordHash: await hashPassword(input.password),
+        sessionVersion: user.sessionVersion + 1,
         updatedAt: ts,
       })
       .where(and(eq(users.id, user.id), eq(users.gymId, gymId))),
@@ -851,8 +852,8 @@ export async function changeCloudPassword(input: {
   currentPassword: string;
   nextPassword: string;
 }) {
-  if (input.nextPassword.length < 6) {
-    return { error: "Password must be at least 6 characters" };
+  if (input.nextPassword.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   }
   const db = await getOperationalDb();
   const user = await qGet(
@@ -862,8 +863,12 @@ export async function changeCloudPassword(input: {
       .where(and(eq(users.id, input.userId), eq(users.gymId, input.gymId))),
   );
   if (!user) return { error: "User not found" };
-  const currentHash = hashUserPassword(user.email, input.currentPassword);
-  if (!safeEqual(user.passwordHash, currentHash)) {
+  const current = await checkPassword(
+    input.currentPassword,
+    user.passwordHash,
+    legacyUserInput(user.email, input.currentPassword),
+  );
+  if (!current.ok) {
     return { error: "Current password is incorrect" };
   }
   const ts = nowIso();
@@ -871,7 +876,8 @@ export async function changeCloudPassword(input: {
     db
       .update(users)
       .set({
-        passwordHash: hashUserPassword(user.email, input.nextPassword),
+        passwordHash: await hashPassword(input.nextPassword),
+        sessionVersion: user.sessionVersion + 1,
         updatedAt: ts,
       })
       .where(and(eq(users.id, user.id), eq(users.gymId, user.gymId))),
@@ -887,14 +893,50 @@ export async function changeLocalPassword(input: {
   currentPassword: string;
   nextPassword: string;
 }) {
-  if (input.nextPassword.length < 6) {
-    return { error: "Password must be at least 6 characters" };
+  if (input.nextPassword.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   }
   if (!(await verifyPassword(input.currentPassword))) {
     return { error: "Current password is incorrect" };
   }
-  await setLocalPasswordHash(hashPassword(input.nextPassword));
+  await setLocalPasswordHash(await hashPassword(input.nextPassword));
   const row = await readSettingsRow();
   await afterWrite("settings", row ?? undefined);
   return { ok: true as const };
+}
+
+/** The first account of a cloud desk that has no server to sign in to. */
+export async function createFirstOwner(input: {
+  email: string;
+  password: string;
+}) {
+  const email = normalizeEmail(input.email);
+  if (!email || !email.includes("@")) return { error: "Enter a valid email" };
+  if (input.password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+    };
+  }
+  const db = await getOperationalDb();
+  if (await qGet(db.select().from(users).limit(1))) {
+    return { error: "This gym already has accounts" };
+  }
+  const ts = nowIso();
+  const user = await qOne(
+    db
+      .insert(users)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        email,
+        passwordHash: await hashPassword(input.password),
+        role: "owner",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get(),
+  );
+  await afterWrite("users", user);
+  return { ok: true as const, userId: user.id };
 }

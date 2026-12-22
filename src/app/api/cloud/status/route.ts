@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSyncStatus } from "@/data/sync";
-import { getHostedKind, hasTursoSecrets } from "@/db/hosted";
-import { readCloudSessionToken } from "@/lib/auth";
+import { getHostedDb, getHostedKind, hasTursoSecrets } from "@/db/hosted";
+import { readSessionUser } from "@/lib/auth";
 
 function tokenFrom(request: Request) {
   const header = request.headers.get("authorization");
@@ -14,7 +14,10 @@ function tokenFrom(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const session = readCloudSessionToken(tokenFrom(request));
+  const session = await readSessionUser(
+    tokenFrom(request),
+    await getHostedDb(),
+  );
   if (!session) {
     return NextResponse.json({ error: "Cloud sign-in required" }, { status: 401 });
   }

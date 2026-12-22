@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { addDays, formatISO, subDays } from "date-fns";
-import { createHash } from "node:crypto";
+import { hashPassword } from "../lib/password";
 import { getOperationalDb } from "./index";
 import {
   gyms,
@@ -22,12 +22,6 @@ function iso(d: Date) {
 
 function day(d: Date) {
   return formatISO(d, { representation: "date" });
-}
-
-function hashUserPassword(email: string, password: string) {
-  return createHash("sha256")
-    .update(`spring-club:${email.toLowerCase()}:${password}`)
-    .digest("hex");
 }
 
 export async function seedDatabase() {
@@ -79,7 +73,7 @@ export async function seedDatabase() {
     .values({
       gymId,
       email: "owner@springclub.local",
-      passwordHash: hashUserPassword("owner@springclub.local", "forge-admin"),
+      passwordHash: await hashPassword("forge-admin"),
       role: "owner",
       createdAt: ts,
       updatedAt: ts,

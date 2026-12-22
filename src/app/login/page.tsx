@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { faRightToBracket } from "@fortawesome/free-solid-svg-icons";
 import { loginAction } from "@/lib/actions";
 import { isAuthenticated } from "@/lib/auth";
+import { getSetupKind } from "@/lib/setup";
 import { getAppMode } from "@/data/context";
 import { getHostedKind, hasTursoSecrets } from "@/db/hosted";
 import { isHostedProcess } from "@/data/context";
-import { ensureSeeded } from "@/lib/queries";
 import { FaIcon } from "@/components/fa-icon";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   await cookies();
-  await ensureSeeded();
+  if (await getSetupKind()) redirect("/setup");
   if (await isAuthenticated()) redirect("/");
   const params = await searchParams;
   const mode = await getAppMode();
@@ -52,7 +52,7 @@ export default async function LoginPage({
               required
               autoFocus
               className="h-9"
-              placeholder="owner@springclub.local"
+              placeholder="you@example.com"
             />
             <Label htmlFor="password">Password</Label>
             <Input
@@ -62,10 +62,6 @@ export default async function LoginPage({
               required
               className="h-9"
             />
-            <p className="text-xs text-[var(--sc-subtle)]">
-              Default owner: <code>owner@springclub.local</code> /{" "}
-              <code>forge-admin</code>
-            </p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -77,11 +73,7 @@ export default async function LoginPage({
               required
               autoFocus
               className="h-9"
-              placeholder="forge-admin"
             />
-            <p className="text-xs text-[var(--sc-subtle)]">
-              Default: <code>forge-admin</code>
-            </p>
           </div>
         )}
         {fallback ? (

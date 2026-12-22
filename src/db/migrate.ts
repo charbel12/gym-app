@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'desk',
+  session_version INTEGER NOT NULL DEFAULT 0,
+  local_login_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -25,6 +27,7 @@ CREATE TABLE IF NOT EXISTS settings (
   usd_to_lbp_rate INTEGER NOT NULL DEFAULT 89500,
   coaches TEXT NOT NULL DEFAULT 'Ghassan Kharrat|Waddad Kharrat|Karl Kharrat',
   admin_password_hash TEXT,
+  session_version INTEGER NOT NULL DEFAULT 0,
   mode TEXT NOT NULL DEFAULT 'local',
   updated_at TEXT NOT NULL DEFAULT ''
 );
@@ -159,7 +162,20 @@ const ALTERS: { table: string; column: string; ddl: string }[] = [
   { table: "sales", column: "updated_at", ddl: "ALTER TABLE sales ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
   { table: "sale_items", column: "gym_id", ddl: "ALTER TABLE sale_items ADD COLUMN gym_id INTEGER NOT NULL DEFAULT 1" },
   { table: "sale_items", column: "updated_at", ddl: "ALTER TABLE sale_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''" },
+  { table: "settings", column: "session_version", ddl: "ALTER TABLE settings ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0" },
+  { table: "users", column: "session_version", ddl: "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0" },
+  { table: "users", column: "local_login_at", ddl: "ALTER TABLE users ADD COLUMN local_login_at TEXT" },
 ];
+
+/**
+ * A settings row must exist. It is dated 1970 so that any real settings, for
+ * example from the cloud, win over these defaults. Nothing is ever deleted.
+ */
+const BASE_ROWS_SQL = `
+INSERT INTO settings (gym_id, updated_at)
+SELECT 1, '1970-01-01T00:00:00.000Z'
+WHERE NOT EXISTS (SELECT 1 FROM settings)
+`;
 
 /** Runs after ALTERS: old databases have no `gym_id` until then. */
 const INDEX_SQL = `
@@ -238,6 +254,8 @@ export function migrateSqlite(sqlite: Database.Database) {
     UPDATE settings SET updated_at = '${now}' WHERE updated_at IS NULL OR updated_at = '';
   `);
 
+  sqlite.exec(BASE_ROWS_SQL);
+
   const sync = sqlite
     .prepare("SELECT id FROM sync_state WHERE gym_id = 1")
     .get();
@@ -253,3 +271,4 @@ export function migrateSqlite(sqlite: Database.Database) {
 export const MIGRATE_SQL = CREATE_SQL;
 export const MIGRATE_ALTERS = ALTERS;
 export const MIGRATE_INDEXES = INDEX_SQL;
+export const MIGRATE_BASE_ROWS = BASE_ROWS_SQL;

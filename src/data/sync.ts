@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getHosted, getHostedDb, getHostedKind } from "@/db/hosted";
 import { getLocalDb } from "@/db/local";
 import { isHostedProcess } from "@/db";
@@ -17,7 +17,15 @@ import {
   users,
   type BusinessTable,
 } from "@/db/schema";
-import { currentGymId, isCloudMode, isDeskCloud } from "./context";
+import {
+  cloudServerUrl,
+  currentGymId,
+  isCloudMode,
+  isDeskCloud,
+} from "./context";
+import { withoutDeviceFields } from "./device-fields";
+import type { Rejection } from "./sync-policy";
+import { UNUSABLE_PASSWORD } from "@/lib/password";
 import { qAll, qGet, qRun } from "./exec";
 import {
   clearOutboxIds,
@@ -45,7 +53,7 @@ export type SyncStatusView = {
   message: string;
 };
 
-const TABLES = {
+export const TABLES = {
   gyms,
   settings,
   users,
@@ -101,6 +109,7 @@ async function upsertRow(
   entity: string,
   payload: Record<string, unknown>,
   gymId: number,
+  adoptUsers: boolean,
 ) {
   const table = tableFor(entity);
   if (!table) return false;
@@ -127,6 +136,16 @@ async function upsertRow(
     delete rest.id;
     delete rest.gym_id;
     const stored = existing as Record<string, unknown>;
+    if (
+      entity === "users" &&
+      adoptUsers &&
+      cloudServerUrl() &&
+      rest.sessionVersion !== undefined &&
+      rest.sessionVersion !== stored.sessionVersion
+    ) {
+      rest.passwordHash = UNUSABLE_PASSWORD;
+      rest.localLoginAt = null;
+    }
     if (Object.entries(rest).every(([key, value]) => stored[key] === value)) {
       return false;
     }
@@ -135,6 +154,24 @@ async function upsertRow(
   }
   const insertPayload = { ...payload };
   delete insertPayload.gym_id;
+  if (entity === "users") {
+    insertPayload.passwordHash ||= UNUSABLE_PASSWORD;
+    // A desk may hold this email under another id; the incoming row wins.
+    const sameEmail = await qGet(
+      db
+        .select()
+        .from(users)
+        .where(
+          and(
+            eq(users.gymId, gymId),
+            eq(users.email, String(insertPayload.email)),
+          ),
+        ),
+    );
+    if (sameEmail && adoptUsers) {
+      await qRun(db.delete(users).where(eq(users.id, sameEmail.id)));
+    }
+  }
   await qRun(db.insert(table).values(insertPayload as never));
   return true;
 }
@@ -143,6 +180,8 @@ export async function applyChanges(
   db: Awaited<ReturnType<typeof getHostedDb>>,
   changes: SyncChange[],
   gymId = currentGymId(),
+  /** Set when pulling into a desk, whose users follow the server's. */
+  { adoptUsers = false } = {},
 ) {
   let changed = 0;
   for (const raw of changes) {
@@ -167,9 +206,19 @@ export async function applyChanges(
       if (existing) changed++;
       continue;
     }
-    if (await upsertRow(db, change.entity, change.payload, gymId)) changed++;
+    const payload = withoutDeviceFields(change.entity, change.payload);
+    if (await upsertRow(db, change.entity, payload, gymId, adoptUsers)) {
+      changed++;
+    }
   }
   return changed;
+}
+
+/** What may leave the server: no device settings and no password hashes. */
+function publicPayload(entity: string, row: Record<string, unknown>) {
+  const payload = withoutDeviceFields(entity, row);
+  delete payload.passwordHash;
+  return payload;
 }
 
 export async function collectChangesSince(
@@ -205,7 +254,7 @@ export async function collectChangesSince(
           entity: entity as BusinessTable,
           entityId: Number(row.id),
           op: "upsert",
-          payload: row,
+          payload: publicPayload(entity, row),
           updatedAt,
         });
       }
@@ -228,28 +277,35 @@ export async function pushChangesToHosted(
 }
 
 const SYNC_TIMEOUT_MS = 10_000;
+export const SIGN_IN_AGAIN = "Sign in again to sync.";
 
-function cloudUrl() {
-  return process.env.SPRING_CLUB_CLOUD_URL?.replace(/\/$/, "") || "";
-}
+type PullResult = {
+  changes: SyncChange[];
+  cursor: string | null;
+  rejected?: Rejection[];
+};
 
-async function remoteSync(changes: SyncChange[], cursor: string | null, token: string | null) {
-  const base = cloudUrl();
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-  };
-  if (token) headers.authorization = `Bearer ${token}`;
+async function remoteSync(
+  base: string,
+  changes: SyncChange[],
+  cursor: string | null,
+  token: string,
+) {
   const res = await fetch(`${base}/api/cloud/sync`, {
     method: "POST",
-    headers,
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({ changes, cursor }),
     signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
+  if (res.status === 401) throw new Error(SIGN_IN_AGAIN);
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `Sync failed (${res.status})`);
   }
-  return (await res.json()) as { changes: SyncChange[]; cursor: string | null };
+  return (await res.json()) as PullResult;
 }
 
 export async function snapshotLocalToOutbox() {
@@ -257,6 +313,8 @@ export async function snapshotLocalToOutbox() {
   const gymId = currentGymId();
   const { enqueueOutbox } = await import("./outbox");
   for (const entity of Object.keys(TABLES) as (keyof typeof TABLES)[]) {
+    // Accounts of a gym with a server are made there, never copied up to it.
+    if (entity === "users" && cloudServerUrl()) continue;
     const table = TABLES[entity];
     const rows = await qAll(
       entity === "gyms"
@@ -301,6 +359,12 @@ async function writeSyncState(
   }
 }
 
+function rejectionMessage(rejected: Rejection[] | undefined) {
+  if (!rejected?.length) return null;
+  const reasons = [...new Set(rejected.map((r) => r.reason))].join("; ");
+  return `The server refused ${rejected.length} change${rejected.length === 1 ? "" : "s"}: ${reasons}`;
+}
+
 let activeRun: Promise<DeskSyncResult> | null = null;
 /** Grows whenever a sync changes local rows, so open pages know to reload. */
 let revision = 0;
@@ -318,6 +382,14 @@ export function runDeskSync(sessionToken?: string | null) {
     activeRun = null;
   });
   return activeRun;
+}
+
+/** Send everything written so far, waiting out a run that started earlier. */
+export async function flushDeskSync(sessionToken?: string | null) {
+  await activeRun;
+  await runDeskSync(sessionToken);
+  const outbox = await listOutbox();
+  return !outbox.some((row) => row.entity === "users");
 }
 
 async function syncDesk(
@@ -354,7 +426,10 @@ async function syncDesk(
     entity: row.entity as SyncChange["entity"],
     entityId: row.entityId,
     op: row.op,
-    payload: JSON.parse(row.payload) as Record<string, unknown>,
+    payload: withoutDeviceFields(
+      row.entity,
+      JSON.parse(row.payload) as Record<string, unknown>,
+    ),
     updatedAt: row.createdAt,
   }));
 
@@ -367,23 +442,27 @@ async function syncDesk(
   const cursor = state?.pullCursor ?? null;
 
   try {
-    let pulled: { changes: SyncChange[]; cursor: string | null };
+    let pulled: PullResult;
     const gymId = currentGymId();
-    if (cloudUrl()) {
-      pulled = await remoteSync(changes, cursor, sessionToken ?? null);
+    const server = cloudServerUrl();
+    if (server) {
+      if (!sessionToken) throw new Error(SIGN_IN_AGAIN);
+      pulled = await remoteSync(server, changes, cursor, sessionToken);
     } else {
       await pushChangesToHosted(changes, gymId);
       pulled = await collectChangesSince(cursor, gymId);
     }
 
-    applied = await applyChanges(getLocalDb(), pulled.changes, gymId);
+    applied = await applyChanges(getLocalDb(), pulled.changes, gymId, {
+      adoptUsers: true,
+    });
     if (applied) revision++;
     await clearOutboxIds(outbox.map((r) => r.id));
     const remaining = await pendingOutboxCount();
     await writeSyncState({
       pullCursor: pulled.cursor,
       lastSyncAt: new Date().toISOString(),
-      lastError: null,
+      lastError: rejectionMessage(pulled.rejected),
       status: remaining ? "pending" : "synced",
       hostedKind,
     });
@@ -437,7 +516,7 @@ export async function getSyncStatus(): Promise<SyncStatusView> {
       .where(eq(syncState.gymId, currentGymId())),
   );
   const hostedKind = getHostedKind();
-  const fallback = hostedKind === "mock" && !cloudUrl();
+  const fallback = hostedKind === "mock" && !cloudServerUrl();
   let status: SyncStatusView["state"] = state?.status ?? "idle";
   if (pendingCount && status !== "error" && status !== "offline") {
     status = "pending";

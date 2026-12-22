@@ -38,6 +38,12 @@ export async function isDeskCloud() {
   return !isHostedProcess() && (await isCloudMode());
 }
 
+/** The hosted app a desk signs in to and syncs with, if it has one. */
+export function cloudServerUrl() {
+  if (isHostedProcess()) return "";
+  return process.env.SPRING_CLUB_CLOUD_URL?.trim().replace(/\/$/, "") || "";
+}
+
 export function currentGymId() {
   return DEFAULT_GYM_ID;
 }

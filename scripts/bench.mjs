@@ -35,7 +35,6 @@ function populate() {
   };
 
   sqlite.transaction(() => {
-    insert("settings", { gym_id: 1, updated_at: iso(0) });
     for (let id = 1; id <= 4; id++) {
       insert("plans", {
         id,
