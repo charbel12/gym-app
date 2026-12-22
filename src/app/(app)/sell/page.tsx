@@ -1,22 +1,30 @@
 import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
+import { EmptyState } from "@/components/empty-state";
 import { PosClient } from "@/components/sell/pos-client";
 import { getSettings, listProducts } from "@/lib/queries";
 
 export default async function SellPage() {
-  const products = (await listProducts()).filter((p) => p.quantityOnHand > 0);
+  const products = await listProducts();
   const settings = await getSettings();
 
   return (
     <div>
       <PageHeader
         title="Sell"
-        description="Quick retail checkout — stock updates automatically"
+        description="Quick retail checkout"
       />
-      <PosClient
-        products={products}
-        currency={settings.currency}
-        usdToLbpRate={settings.usdToLbpRate}
-      />
+      {products.length === 0 ? (
+        <Panel>
+          <EmptyState>Add products in Inventory before selling.</EmptyState>
+        </Panel>
+      ) : (
+        <PosClient
+          products={products}
+          currency={settings.currency}
+          usdToLbpRate={settings.usdToLbpRate}
+        />
+      )}
     </div>
   );
 }

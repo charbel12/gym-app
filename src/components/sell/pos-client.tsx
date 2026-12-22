@@ -1,12 +1,21 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { faCashRegister } from "@fortawesome/free-solid-svg-icons";
+import {
+  faCashRegister,
+  faMinus,
+  faPlus,
+  faTrash,
+} from "@fortawesome/free-solid-svg-icons";
 import { completeSaleAction } from "@/lib/actions";
 import { formatMoney } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
+import { FormError } from "@/components/form-fields";
 import { Spinner } from "@/components/spinner";
+import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 type Product = {
   id: number;
@@ -14,6 +23,12 @@ type Product = {
   priceCents: number;
   quantityOnHand: number;
 };
+
+const METHODS = [
+  ["cash", "Cash"],
+  ["card", "Card"],
+  ["transfer", "Transfer"],
+] as const;
 
 export function PosClient({
   products,
@@ -26,54 +41,48 @@ export function PosClient({
 }) {
   const money = { currency, usdToLbpRate };
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [term, setTerm] = useState("");
+  const [method, setMethod] = useState("cash");
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const lines = useMemo(() => {
-    return products
-      .filter((p) => cart[p.id])
-      .map((p) => ({
-        product: p,
-        quantity: cart[p.id],
-        lineTotal: p.priceCents * cart[p.id],
-      }));
-  }, [cart, products]);
-
+  const shown = products.filter((p) =>
+    p.name.toLowerCase().includes(term.trim().toLowerCase()),
+  );
+  const lines = useMemo(
+    () =>
+      products
+        .filter((p) => cart[p.id])
+        .map((p) => ({
+          product: p,
+          quantity: cart[p.id],
+          lineTotal: p.priceCents * cart[p.id],
+        })),
+    [cart, products],
+  );
   const total = lines.reduce((s, l) => s + l.lineTotal, 0);
 
-  function add(product: Product) {
-    setSuccess(null);
+  function setQuantity(product: Product, quantity: number) {
     setError(null);
     setCart((prev) => {
-      const nextQty = (prev[product.id] || 0) + 1;
-      if (nextQty > product.quantityOnHand) return prev;
-      return { ...prev, [product.id]: nextQty };
-    });
-  }
-
-  function dec(id: number) {
-    setCart((prev) => {
-      const qty = (prev[id] || 0) - 1;
-      if (qty <= 0) {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      }
-      return { ...prev, [id]: qty };
+      const next = { ...prev };
+      const capped = Math.min(quantity, product.quantityOnHand);
+      if (capped <= 0) delete next[product.id];
+      else next[product.id] = capped;
+      return next;
     });
   }
 
   function checkout() {
     setError(null);
-    setSuccess(null);
-    const items = Object.entries(cart).map(([productId, quantity]) => ({
-      productId: Number(productId),
-      quantity,
-    }));
     const fd = new FormData();
-    fd.set("items", JSON.stringify(items));
-    fd.set("method", "cash");
+    fd.set(
+      "items",
+      JSON.stringify(
+        lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+      ),
+    );
+    fd.set("method", method);
     startTransition(async () => {
       const result = await completeSaleAction(fd);
       if (result && "error" in result && result.error) {
@@ -81,90 +90,162 @@ export function PosClient({
         return;
       }
       setCart({});
-      setSuccess(
-        result && "saleId" in result
-          ? `Sale #${result.saleId} recorded`
-          : "Sale recorded",
-      );
+      setMethod("cash");
+      toast(`Sale recorded · ${formatMoney(total, money)}`);
     });
   }
 
-  if (products.length === 0) {
-    return (
-      <p className="border border-[var(--sc-border)] bg-white p-8 text-center text-[var(--sc-subtle)]">
-        Add products in Inventory before selling.
-      </p>
-    );
-  }
-
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
-      <div className="space-y-2">
-        {products.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => add(p)}
-            className="sc-pressable flex w-full items-center justify-between border border-[var(--sc-border)] bg-white px-4 py-3.5 text-left hover:bg-[#f7f7f7]"
-          >
-            <div>
-              <p className="font-medium">{p.name}</p>
-              <p className="text-xs text-[var(--sc-subtle)]">
-                {p.quantityOnHand} in stock
-              </p>
-            </div>
-            <p className="font-semibold">
-              {formatMoney(p.priceCents, money)}
-            </p>
-          </button>
-        ))}
+    <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="min-w-0 space-y-3">
+        <Input
+          type="search"
+          aria-label="Search products"
+          placeholder="Search products…"
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+          className="sm:max-w-sm"
+        />
+        {shown.length === 0 ? (
+          <p className="text-sm text-subtle">No product matches that search.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
+            {shown.map((p) => {
+              const left = p.quantityOnHand - (cart[p.id] ?? 0);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={left <= 0}
+                  onClick={() => setQuantity(p, (cart[p.id] ?? 0) + 1)}
+                  className="sc-pressable flex min-h-24 flex-col justify-between gap-2 rounded-lg border border-line bg-surface p-3 text-start hover:border-ink disabled:cursor-not-allowed disabled:bg-neutral-tint disabled:text-neutral disabled:hover:border-line"
+                >
+                  <span className="font-medium">{p.name}</span>
+                  <span className="flex w-full flex-wrap items-end justify-between gap-1">
+                    <span className="font-semibold tabular-nums">
+                      {formatMoney(p.priceCents, money)}
+                    </span>
+                    <span className="text-xs text-subtle">
+                      {p.quantityOnHand <= 0
+                        ? "Out of stock"
+                        : left <= 0
+                          ? "All in cart"
+                          : `${left} left`}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <div className="h-fit border border-[var(--sc-border)] bg-[var(--sc-muted)] p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
-          Cart
-        </h2>
+      <section
+        aria-label="Cart"
+        className="h-fit rounded-lg border border-line bg-surface p-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto"
+      >
+        <h2 className="font-heading text-base font-semibold">Cart</h2>
         {lines.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--sc-subtle)]">
-            Tap products to add them.
-          </p>
+          <p className="mt-3 text-sm text-subtle">Choose products to add them.</p>
         ) : (
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-2 divide-y divide-line">
             {lines.map(({ product, quantity, lineTotal }) => (
-              <li
-                key={product.id}
-                className="flex items-center justify-between gap-2 text-sm"
-              >
-                <button
-                  type="button"
-                  className="text-left hover:underline"
-                  onClick={() => dec(product.id)}
-                >
-                  {product.name} ×{quantity}
-                </button>
-                <span>{formatMoney(lineTotal, money)}</span>
+              <li key={product.id} className="space-y-2 py-2 text-sm">
+                <div className="flex justify-between gap-2">
+                  <span className="font-medium">{product.name}</span>
+                  <span className="tabular-nums">
+                    {formatMoney(lineTotal, money)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="icon-sm"
+                    aria-label={`One less ${product.name}`}
+                    onClick={() => setQuantity(product, quantity - 1)}
+                  >
+                    <FaIcon icon={faMinus} />
+                  </Button>
+                  <span className="w-8 text-center tabular-nums">
+                    {quantity}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="icon-sm"
+                    aria-label={`One more ${product.name}`}
+                    disabled={quantity >= product.quantityOnHand}
+                    onClick={() => setQuantity(product, quantity + 1)}
+                  >
+                    <FaIcon icon={faPlus} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${product.name}`}
+                    className="ms-auto"
+                    onClick={() => setQuantity(product, 0)}
+                  >
+                    <FaIcon icon={faTrash} />
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
         )}
-        <div className="mt-4 flex items-center justify-between font-[family-name:var(--font-display)] text-2xl">
-          <span>Total</span>
-          <span>{formatMoney(total, money)}</span>
+
+        <fieldset className="mt-3">
+          <legend className="mb-1 text-xs text-subtle">Payment method</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {METHODS.map(([value, label]) => (
+              <label
+                key={value}
+                className={cn(
+                  "flex min-h-10 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium max-sm:min-h-11 has-focus-visible:outline-2 has-focus-visible:outline-ink",
+                  method === value
+                    ? "border-ink bg-ink text-surface"
+                    : "border-line bg-surface",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="method"
+                  value={value}
+                  checked={method === value}
+                  onChange={() => setMethod(value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="mt-3 flex items-baseline justify-between gap-2 font-heading">
+          <span className="text-base font-semibold">Total</span>
+          <span className="text-end">
+            <span className="block text-2xl font-bold tabular-nums">
+              {formatMoney(total, money)}
+            </span>
+            <span className="block text-sm text-subtle tabular-nums">
+              {formatMoney(total, {
+                currency: currency === "LBP" ? "USD" : "LBP",
+                usdToLbpRate,
+              })}
+            </span>
+          </span>
         </div>
-        {error ? <p className="sc-fade-in mt-2 text-sm text-red-600">{error}</p> : null}
-        {success ? (
-          <p className="sc-fade-in mt-2 text-sm text-emerald-700">{success}</p>
-        ) : null}
+        <div className="mt-2">
+          <FormError>{error}</FormError>
+        </div>
         <Button
-          type="button"
           disabled={pending || lines.length === 0}
           onClick={checkout}
-          className="mt-3 h-10 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
+          className="mt-2 w-full"
         >
           {pending ? <Spinner /> : <FaIcon icon={faCashRegister} />}
           {pending ? "Recording…" : "Complete sale"}
         </Button>
-      </div>
+      </section>
     </div>
   );
 }

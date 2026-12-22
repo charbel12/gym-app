@@ -26,4 +26,4 @@ Add unrelated problems here, with the file and a short description.
 - `next.config.ts`: the build traces `data/` into `.next/standalone/data`, so build output holds a copy of the gym database. `desktop:prepare` removes it and `npm start` ignores it. Add `outputFileTracingExcludes`.
 - `src/data/sync.ts` (`syncDesk`): a desk that switches to cloud mode uploads its older rows only if it has written nothing before its first sync; otherwise they stay local and a server row with the same id replaces them.
 - `src/data/sync.ts`: deleted rows are not put in the change log, so a deletion never reaches other devices. Nothing deletes business rows today.
-- `src/components/sync-status.tsx`: "Last sync" shows a raw UTC timestamp.
+- `src/components/ui/{card,select,tabs}.tsx`: no longer imported anywhere.

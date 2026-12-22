@@ -1,45 +1,68 @@
 import Link from "next/link";
-import { faArrowRight, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
-import { PageHeader } from "@/components/page-header";
-import { StatusBadge } from "@/components/status-badge";
+import { faArrowRight } from "@fortawesome/free-solid-svg-icons";
+import { DataTable } from "@/components/data-table";
+import { EmptyState } from "@/components/empty-state";
 import { FaIcon } from "@/components/fa-icon";
-import { SubmitButton } from "@/components/submit-button";
-import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { MemberForms } from "@/components/members/member-forms";
+import { MemberSearch } from "@/components/members/member-search";
+import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
+import { Panel } from "@/components/panel";
+import { StatusBadge } from "@/components/status-badge";
 import {
+  currentSubscription,
+  daysLeftLabel,
+  memberState,
+  subscriptionState,
+} from "@/lib/membership";
+import { planOptions } from "@/lib/plan-label";
+import {
+  MEMBER_FILTERS,
   PAGE_SIZE,
+  countMembersByFilter,
   getMember,
   getMemberSubscriptions,
   getSettings,
+  getToday,
   listMembers,
   listPlans,
-  getToday,
+  type MemberFilter,
 } from "@/lib/queries";
-import { memberState, subscriptionState } from "@/lib/membership";
+import { cn } from "@/lib/utils";
+
+const FILTER_NAMES: Record<MemberFilter, string> = {
+  all: "All",
+  active: "Active",
+  expiring: "Expiring",
+  expired: "Expired",
+  frozen: "Frozen",
+  none: "No plan",
+};
 
 export default async function MembersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; id?: string; page?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    id?: string;
+    page?: string;
+    filter?: string;
+    add?: string;
+  }>;
 }) {
   const params = await searchParams;
+  const filter =
+    MEMBER_FILTERS.find((f) => f === params.filter) ?? ("all" as const);
   const { rows: members, total, page } = await listMembers(
     params.q,
     params.page,
+    filter,
   );
+  const counts = await countMembersByFilter();
   const subs = await getMemberSubscriptions(members.map((m) => m.id));
   const settings = await getSettings();
   const today = await getToday();
-  const plans = await listPlans(true);
+  const plans = planOptions(await listPlans(true), settings);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   // The selected member may be on another page or outside the search.
   const onPage = members.find((m) => m.id === selectedId);
@@ -51,97 +74,116 @@ export default async function MembersPage({
       ? await getMemberSubscriptions([selected.id])
       : [];
 
-  const createForm = (
-    <MemberForms
-      mode="create"
-      plans={plans}
-      currency={settings.currency}
-      usdToLbpRate={settings.usdToLbpRate}
-    />
-  );
+  const href = (values: Record<string, string | undefined>) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(values)) {
+      if (value) query.set(key, value);
+    }
+    const suffix = query.toString();
+    return suffix ? `/members?${suffix}` : "/members";
+  };
 
   return (
     <div>
       <PageHeader
         title="Members"
-        description={`${total} ${params.q ? "matching" : "in total"} · profiles, plans, and status`}
-        action={createForm}
+        description={`${counts.all} in total`}
+        action={
+          <MemberForms
+            key={params.add ?? "closed"}
+            mode="create"
+            plans={plans}
+            defaultOpen={Boolean(params.add)}
+          />
+        }
       />
 
-      <form className="mb-4 flex flex-col gap-2 sm:flex-row">
-        <Input
-          name="q"
-          defaultValue={params.q ?? ""}
-          placeholder="Search name, phone, email…"
-          className="h-10 max-w-sm bg-white"
-        />
-        <SubmitButton
-          variant="secondary"
-          pendingLabel="Searching…"
-          className="h-10 border bg-white"
-        >
-          <FaIcon icon={faMagnifyingGlass} />
-          Search
-        </SubmitButton>
-      </form>
+      <div className="mb-4 space-y-3">
+        <MemberSearch term={params.q ?? ""} filter={filter} />
+        <nav aria-label="Filter members" className="flex flex-wrap gap-2">
+          {MEMBER_FILTERS.map((value) => (
+            <Link
+              key={value}
+              href={href({
+                q: params.q,
+                filter: value === "all" ? undefined : value,
+              })}
+              prefetch={false}
+              aria-current={value === filter ? "true" : undefined}
+              className={cn(
+                "sc-pressable inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium max-sm:min-h-11",
+                value === filter
+                  ? "border-ink bg-ink text-surface"
+                  : "border-line bg-surface hover:bg-neutral-tint",
+              )}
+            >
+              {FILTER_NAMES[value]}
+              <span className="tabular-nums opacity-80">{counts[value]}</span>
+            </Link>
+          ))}
+        </nav>
+      </div>
 
       {members.length === 0 ? (
-        <div className="border border-[var(--sc-border)] bg-white p-8 text-center">
-          <p className="text-[var(--sc-subtle)]">No members match that search.</p>
-          <div className="mt-4">
-            {createForm}
-          </div>
-        </div>
+        <Panel>
+          <EmptyState>No members match.</EmptyState>
+        </Panel>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-          <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Ends</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {members.map((m) => {
-                  const own = subs.filter((s) => s.memberId === m.id);
-                  const sub = own.find((s) => {
-                    const state = subscriptionState(s, today);
-                    return state === "active" || state === "frozen";
-                  });
-                  const active = m.id === selectedId;
-                  const href = `/members?id=${m.id}${params.q ? `&q=${encodeURIComponent(params.q)}` : ""}${page > 1 ? `&page=${page}` : ""}`;
-                  return (
-                    <TableRow
-                      key={m.id}
-                      className={
-                        active
-                          ? "relative cursor-pointer bg-[#fff8d6] transition-colors hover:bg-[#fff8d6]"
-                          : "relative cursor-pointer transition-colors hover:bg-[#f7f7f7]"
-                      }
-                    >
-                      <TableCell>
-                        <Link
-                          href={href}
-                          prefetch={false}
-                          aria-current={active ? "true" : undefined}
-                          className="font-medium after:absolute after:inset-0 hover:underline focus-visible:underline"
-                        >
-                          {m.fullName}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{sub?.planName ?? "—"}</TableCell>
-                      <TableCell>
-                        <StatusBadge status={memberState(m, own, today)} />
-                      </TableCell>
-                      <TableCell>{sub?.endDate ?? "—"}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+        <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <Panel flush>
+            <DataTable
+              columns={[
+                { header: "Name" },
+                { header: "Phone" },
+                { header: "Plan" },
+                { header: "Status" },
+                { header: "Days left" },
+              ]}
+              rows={members.map((m) => {
+                const own = subs.filter((s) => s.memberId === m.id);
+                const sub = currentSubscription(own, today);
+                return {
+                  key: m.id,
+                  clickable: true,
+                  selected: m.id === selectedId,
+                  cells: [
+                    <span key="name">
+                      {/* Wide screens select; narrow ones open the page. */}
+                      <Link
+                        href={href({
+                          q: params.q,
+                          filter: params.filter,
+                          page: params.page,
+                          id: String(m.id),
+                        })}
+                        prefetch={false}
+                        scroll={false}
+                        aria-current={m.id === selectedId ? "true" : undefined}
+                        className="sc-row-link hidden lg:inline"
+                      >
+                        {m.fullName}
+                      </Link>
+                      <Link
+                        href={`/members/${m.id}`}
+                        prefetch={false}
+                        className="sc-row-link lg:hidden"
+                      >
+                        {m.fullName}
+                      </Link>
+                    </span>,
+                    m.phone ?? "—",
+                    sub?.planName ?? "—",
+                    <StatusBadge
+                      key="status"
+                      status={memberState(m, own, today)}
+                    />,
+                    sub && sub.status !== "frozen"
+                      ? daysLeftLabel(sub.endDate, today)
+                      : "—",
+                  ],
+                };
+              })}
+            />
             <Pagination
               pathname="/members"
               params={params}
@@ -149,60 +191,58 @@ export default async function MembersPage({
               pageSize={PAGE_SIZE}
               total={total}
             />
-          </div>
+          </Panel>
 
           {selected ? (
-            <div className="border border-[var(--sc-border)] bg-white p-6">
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold">
-                {selected.fullName}
-              </h2>
-              <p className="mt-1 text-sm text-[var(--sc-subtle)]">
-                {[selected.email, selected.phone].filter(Boolean).join(" · ") ||
+            <Panel className="sticky top-20 hidden lg:block">
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="font-heading text-xl font-semibold">
+                  {selected.fullName}
+                </h2>
+                <StatusBadge
+                  status={memberState(selected, selectedSubs, today)}
+                />
+              </div>
+              <p className="mt-1 text-sm break-words text-subtle">
+                {[selected.phone, selected.email].filter(Boolean).join(" · ") ||
                   "No contact on file"}
               </p>
-              <div className="mt-4 space-y-3 text-sm">
-                <div>
-                  <p className="text-xs text-[var(--sc-subtle)]">Status</p>
-                  <StatusBadge status={memberState(selected, selectedSubs, today)} />
-                </div>
-                <div>
-                  <p className="text-xs text-[var(--sc-subtle)]">Notes</p>
-                  <p>{selected.notes || "—"}</p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs text-[var(--sc-subtle)]">
-                    Subscriptions
-                  </p>
-                  {selectedSubs.length === 0 ? (
-                    <p className="text-[var(--sc-subtle)]">None yet</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {selectedSubs.slice(0, 3).map((s) => (
-                        <li
-                          key={s.id}
-                          className="flex items-center justify-between gap-2 border-t border-[var(--sc-border)] pt-2"
-                        >
-                          <span>
-                            {s.planName} · ends {s.endDate}
-                          </span>
-                          <StatusBadge status={subscriptionState(s, today)} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              {selected.notes ? (
+                <p className="mt-3 text-sm">{selected.notes}</p>
+              ) : null}
+              <h3 className="mt-4 text-xs text-subtle">Subscriptions</h3>
+              {selectedSubs.length === 0 ? (
+                <p className="text-sm text-subtle">None yet</p>
+              ) : (
+                <ul className="mt-1 divide-y divide-line text-sm">
+                  {selectedSubs.slice(0, 3).map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between gap-2 py-2"
+                    >
+                      <span className="tabular-nums">
+                        {s.planName} · ends {s.endDate}
+                      </span>
+                      <StatusBadge status={subscriptionState(s, today)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link
+                  href={`/members/${selected.id}`}
+                  className="sc-pressable inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold hover:bg-brand-hover"
+                >
+                  <FaIcon icon={faArrowRight} />
+                  Open profile
+                </Link>
+                <MemberForms
+                  key={selected.id}
+                  mode="edit"
+                  member={selected}
+                />
               </div>
-              <div className="mt-6">
-                <MemberForms mode="edit" member={selected} />
-              </div>
-              <Link
-                href={`/members/${selected.id}`}
-                className="sc-pressable mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white text-sm font-medium hover:bg-[#f7f7f7]"
-              >
-                <FaIcon icon={faArrowRight} />
-                Full detail
-              </Link>
-            </div>
+            </Panel>
           ) : null}
         </div>
       )}

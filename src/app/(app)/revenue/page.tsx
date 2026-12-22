@@ -1,25 +1,31 @@
+import Link from "next/link";
 import { faFilter } from "@fortawesome/free-solid-svg-icons";
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/data-table";
+import { EmptyState } from "@/components/empty-state";
 import { FaIcon } from "@/components/fa-icon";
+import { MoneyText } from "@/components/money-text";
+import { PageHeader } from "@/components/page-header";
+import { Pagination } from "@/components/pagination";
+import { Panel } from "@/components/panel";
+import { StatCard } from "@/components/stat-card";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Label } from "@/components/ui/label";
 import { addDays, isDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
-import { Pagination } from "@/components/pagination";
+import {
+  compareIncome,
+  periodPresets,
+  previousPeriod,
+} from "@/lib/periods";
 import {
   PAGE_SIZE,
+  getIncomeTotal,
   getRevenue,
   getSettings,
   getToday,
 } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
 export default async function RevenuePage({
   searchParams,
@@ -32,6 +38,8 @@ export default async function RevenuePage({
   const to = isDate(params.to) ? params.to : today;
   const settings = await getSettings();
   const revenue = await getRevenue(from, to, params.page);
+  const before = previousPeriod(from, to);
+  const previous = await getIncomeTotal(before.from, before.to);
 
   return (
     <div>
@@ -40,94 +48,102 @@ export default async function RevenuePage({
         description="Membership payments and retail sales in one ledger"
       />
 
-      <form className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end">
-        <div>
-          <label className="mb-1 block text-xs text-[var(--sc-subtle)]">
-            From
-          </label>
+      <nav aria-label="Period" className="mb-3 flex flex-wrap gap-2">
+        {periodPresets(today).map((preset) => {
+          const on = preset.from === from && preset.to === to;
+          return (
+            <Link
+              key={preset.label}
+              href={`/revenue?from=${preset.from}&to=${preset.to}`}
+              prefetch={false}
+              aria-current={on ? "true" : undefined}
+              className={cn(
+                "sc-pressable inline-flex min-h-9 items-center rounded-lg border px-3 text-sm font-medium max-sm:min-h-11",
+                on
+                  ? "border-ink bg-ink text-surface"
+                  : "border-line bg-surface hover:bg-neutral-tint",
+              )}
+            >
+              {preset.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <form
+        key={`${from}:${to}`}
+        className="mb-4 flex flex-wrap items-end gap-2"
+      >
+        <div className="space-y-1">
+          <Label htmlFor="from">From</Label>
           <Input
+            id="from"
             type="date"
             name="from"
             defaultValue={from}
-            className="h-10 w-auto bg-white"
+            className="w-44"
           />
         </div>
-        <div>
-          <label className="mb-1 block text-xs text-[var(--sc-subtle)]">
-            To
-          </label>
+        <div className="space-y-1">
+          <Label htmlFor="to">To</Label>
           <Input
+            id="to"
             type="date"
             name="to"
             defaultValue={to}
-            className="h-10 w-auto bg-white"
+            className="w-44"
           />
         </div>
-        <SubmitButton
-          pendingLabel="Loading…"
-          className="h-10 bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-        >
+        <SubmitButton variant="secondary" pendingLabel="Loading…">
           <FaIcon icon={faFilter} />
           Apply
         </SubmitButton>
       </form>
 
-      <section className="mb-6 grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "Period total", value: revenue.total },
-          { label: "Memberships", value: revenue.membershipTotal },
-          { label: "Retail", value: revenue.retailTotal },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="border border-[var(--sc-border)] bg-white p-5"
-          >
-            <p className="text-sm text-[var(--sc-subtle)]">{kpi.label}</p>
-            <p className="mt-2 font-[family-name:var(--font-display)] text-3xl tracking-tight">
-              {formatMoney(kpi.value, settings)}
-            </p>
-          </div>
-        ))}
-      </section>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <StatCard
+          label="Period total"
+          value={formatMoney(revenue.total, settings)}
+          hint={`${compareIncome(revenue.total, previous)} (${formatMoney(previous, settings)}, ${before.from} to ${before.to})`}
+        />
+        <StatCard
+          label="Memberships"
+          value={formatMoney(revenue.membershipTotal, settings)}
+        />
+        <StatCard
+          label="Retail"
+          value={formatMoney(revenue.retailTotal, settings)}
+        />
+      </div>
 
-      <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
+      <Panel flush>
         {revenue.entries.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[var(--sc-subtle)]">
+          <EmptyState>
             No income in this range. Try widening the dates or recording a sale.
-          </p>
+          </EmptyState>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {revenue.entries.map((e) => (
-                <TableRow key={e.id} className="transition-colors hover:bg-[#f7f7f7]">
-                  <TableCell>{e.date}</TableCell>
-                  <TableCell>
-                    <span
-                      className={
-                        e.source === "Membership"
-                          ? "inline-flex rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800"
-                          : "inline-flex rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-800"
-                      }
-                    >
-                      {e.source}
-                    </span>
-                  </TableCell>
-                  <TableCell>{e.description}</TableCell>
-                  <TableCell className="text-right font-medium">
-                    {formatMoney(e.amountCents, settings)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            columns={[
+              { header: "Date" },
+              { header: "Source" },
+              { header: "Description" },
+              { header: "Amount", end: true },
+            ]}
+            rows={revenue.entries.map((e) => ({
+              key: e.id,
+              cells: [
+                e.date,
+                e.source,
+                e.description,
+                <MoneyText
+                  key="amount"
+                  cents={e.amountCents}
+                  money={settings}
+                  className="font-medium"
+                />,
+              ],
+            }))}
+          />
         )}
         <Pagination
           pathname="/revenue"
@@ -136,7 +152,7 @@ export default async function RevenuePage({
           pageSize={PAGE_SIZE}
           total={revenue.count}
         />
-      </div>
+      </Panel>
     </div>
   );
 }

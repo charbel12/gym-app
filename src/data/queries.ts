@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
   members,
@@ -73,12 +73,89 @@ export function stateCondition(state: SubscriptionState, today: string) {
   );
 }
 
-export async function listMembers(search?: string, page?: number | string) {
+export const MEMBER_FILTERS = [
+  "all",
+  "active",
+  "expiring",
+  "expired",
+  "frozen",
+  "none",
+] as const;
+export type MemberFilter = (typeof MEMBER_FILTERS)[number];
+
+/** SQL for the same rules as `memberState`. */
+function memberCondition(filter: MemberFilter, today: string) {
+  const own = (condition: SQL | undefined) =>
+    sql`exists (select 1 from ${subscriptions} where ${subscriptions.memberId} = ${members.id} and ${condition})`;
+  const valid = own(stateCondition("active", today));
+  const paused = sql`(${members.status} = 'paused' or ${own(stateCondition("frozen", today))})`;
+  switch (filter) {
+    case "active":
+      return and(sql`not ${paused}`, valid);
+    case "expiring":
+      return and(
+        sql`not ${paused}`,
+        valid,
+        sql`not ${own(
+          and(
+            stateCondition("active", today),
+            gt(subscriptions.endDate, addDays(today, 7)),
+          ),
+        )}`,
+      );
+    case "frozen":
+      return paused;
+    case "expired":
+      return and(
+        sql`not ${paused}`,
+        sql`not ${valid}`,
+        own(stateCondition("expired", today)),
+      );
+    case "none":
+      return and(
+        sql`not ${paused}`,
+        sql`not ${valid}`,
+        sql`not ${own(stateCondition("expired", today))}`,
+      );
+    default:
+      return undefined;
+  }
+}
+
+/** How many members each filter would show. */
+export async function countMembersByFilter() {
+  const db = await getOperationalDb();
+  const today = await getToday();
+  const counts = {} as Record<MemberFilter, number>;
+  for (const filter of MEMBER_FILTERS) {
+    const row = await qGet(
+      db
+        .select({ c: sql<number>`count(*)` })
+        .from(members)
+        .where(
+          and(
+            eq(members.gymId, currentGymId()),
+            memberCondition(filter, today),
+          ),
+        ),
+    );
+    counts[filter] = row?.c ?? 0;
+  }
+  return counts;
+}
+
+export async function listMembers(
+  search?: string,
+  page?: number | string,
+  filter: MemberFilter = "all",
+) {
+  const today = await getToday();
   const db = await getOperationalDb();
   const term = search?.trim();
   const pattern = term ? likePattern(term) : "";
   const where = and(
     eq(members.gymId, currentGymId()),
+    memberCondition(filter, today),
     term
       ? or(
           sql`${members.fullName} like ${pattern} escape '\\'`,
@@ -130,6 +207,7 @@ export async function getMemberSubscriptions(memberIds: number[]) {
         frozenAt: subscriptions.frozenAt,
         planName: plans.name,
         planPriceCents: plans.priceCents,
+        planDurationDays: plans.durationDays,
         planId: plans.id,
       })
       .from(subscriptions)
@@ -308,12 +386,43 @@ export async function getDashboard() {
         memberId: members.id,
         memberName: members.fullName,
         planName: plans.name,
+        status: subscriptions.status,
+        priceCents: plans.priceCents,
+        durationDays: plans.durationDays,
       })
       .from(subscriptions)
       .innerJoin(members, eq(subscriptions.memberId, members.id))
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
       .where(expiringWhere)
       .orderBy(asc(subscriptions.endDate), asc(subscriptions.id))
+      .limit(10),
+  );
+
+  // Ended in the last week by members who have not renewed since.
+  const expiredRecently = await qAll(
+    db
+      .select({
+        id: subscriptions.id,
+        endDate: subscriptions.endDate,
+        status: subscriptions.status,
+        memberId: members.id,
+        memberName: members.fullName,
+        planName: plans.name,
+        priceCents: plans.priceCents,
+        durationDays: plans.durationDays,
+      })
+      .from(subscriptions)
+      .innerJoin(members, eq(subscriptions.memberId, members.id))
+      .innerJoin(plans, eq(subscriptions.planId, plans.id))
+      .where(
+        and(
+          eq(subscriptions.gymId, gymId),
+          stateCondition("expired", today),
+          gte(subscriptions.endDate, addDays(today, -7)),
+          memberCondition("expired", today),
+        ),
+      )
+      .orderBy(desc(subscriptions.endDate), asc(subscriptions.id))
       .limit(10),
   );
 
@@ -378,6 +487,8 @@ export async function getDashboard() {
     activeMembers,
     expiring,
     expiringCount,
+    expiredRecently,
+    today,
     todayIncome: membershipIncomeToday + retailIncomeToday,
     membershipIncomeToday,
     retailIncomeToday,
@@ -525,4 +636,38 @@ export async function listUsers() {
       .where(eq(users.gymId, currentGymId()))
       .orderBy(asc(users.email)),
   );
+}
+
+/** Income between two gym dates, for comparing one period with another. */
+export async function getIncomeTotal(from: string, to: string) {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const { timezone } = await getSettings();
+  const start = gymDayRange(from, timezone).start;
+  const end = gymDayRange(to, timezone).end;
+  const paid = await qGet(
+    db
+      .select({ c: sql<number>`coalesce(sum(${payments.amountCents}), 0)` })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.gymId, gymId),
+          gte(payments.paidAt, start),
+          lt(payments.paidAt, end),
+        ),
+      ),
+  );
+  const sold = await qGet(
+    db
+      .select({ c: sql<number>`coalesce(sum(${sales.totalCents}), 0)` })
+      .from(sales)
+      .where(
+        and(
+          eq(sales.gymId, gymId),
+          gte(sales.soldAt, start),
+          lt(sales.soldAt, end),
+        ),
+      ),
+  );
+  return (paid?.c ?? 0) + (sold?.c ?? 0);
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import {
   faBan,
   faCheck,
@@ -15,15 +14,8 @@ import {
 } from "@/lib/actions";
 import { usdCentsToDisplay } from "@/lib/money";
 import { FaIcon } from "@/components/fa-icon";
-import { Spinner } from "@/components/spinner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -53,17 +45,16 @@ function PlanFields({
 
   return (
     <>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <Label htmlFor="name">Name</Label>
         <Input
           id="name"
           name="name"
           required
           defaultValue={plan?.name}
-          className="h-10"
-        />
+                  />
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <Label htmlFor="description">Description</Label>
         <Textarea
           id="description"
@@ -73,7 +64,7 @@ function PlanFields({
         />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <Label htmlFor="durationDays">Duration (days)</Label>
           <Input
             id="durationDays"
@@ -82,10 +73,9 @@ function PlanFields({
             min={1}
             required
             defaultValue={plan?.durationDays ?? 30}
-            className="h-10"
-          />
+                      />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <Label htmlFor="price">Price ({currency})</Label>
           <Input
             id="price"
@@ -95,11 +85,10 @@ function PlanFields({
             step="0.01"
             required
             defaultValue={defaultPrice}
-            className="h-10"
-          />
+                      />
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         <Label htmlFor="classCredits">Class credits (optional)</Label>
         <Input
           id="classCredits"
@@ -107,11 +96,10 @@ function PlanFields({
           type="number"
           min={0}
           defaultValue={plan?.classCredits ?? ""}
-          className="h-10"
-        />
+                  />
       </div>
       {plan ? (
-        <p className="text-[11px] text-[var(--sc-subtle)]">
+        <p className="text-xs text-subtle">
           Price changes apply to new sales and renewals. Existing subscriptions
           keep their current end date until renewed.
         </p>
@@ -129,130 +117,71 @@ export function PlanForms({
   currency?: string;
   usdToLbpRate?: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  if (plan) {
+  if (!plan) {
     return (
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger
-            render={
-              <Button size="sm" variant="secondary" className="border" />
-            }
-          >
-            <FaIcon icon={faPen} />
-            Edit
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Edit plan</DialogTitle>
-            </DialogHeader>
-            <form
-              className="space-y-3"
-              action={(fd) => {
-                setError(null);
-                startTransition(async () => {
-                  const result = await updatePlanAction(fd);
-                  if (result && "error" in result && result.error) {
-                    setError(result.error);
-                    return;
-                  }
-                  setOpen(false);
-                });
-              }}
-            >
-              <input type="hidden" name="id" value={plan.id} />
-              <PlanFields
-                plan={plan}
-                currency={currency}
-                usdToLbpRate={usdToLbpRate}
-              />
-              {error ? <p className="text-sm text-red-600">{error}</p> : null}
-              <Button
-                type="submit"
-                disabled={pending}
-                className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-              >
-                {pending ? <Spinner /> : <FaIcon icon={faFloppyDisk} />}
-                {pending ? "Saving…" : "Save changes"}
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
-        <form
-          action={(fd) => {
-            startTransition(async () => {
-              await togglePlanAction(fd);
-            });
-          }}
-        >
-          <input type="hidden" name="id" value={plan.id} />
-          <input type="hidden" name="active" value={String(plan.active)} />
-          <Button
-            type="submit"
-            size="sm"
-            variant="secondary"
-            className="border"
-            disabled={pending}
-          >
-            {pending ? (
-              <Spinner />
-            ) : (
-              <FaIcon icon={plan.active ? faBan : faCheck} />
-            )}
-            {pending
-              ? "Updating…"
-              : plan.active
-                ? "Deactivate"
-                : "Activate"}
-          </Button>
-        </form>
-      </div>
+      <FormDialog
+        trigger={
+          <>
+            <FaIcon icon={faPlus} />
+            Add plan
+          </>
+        }
+        title="New membership plan"
+        submit="Create plan"
+        submitIcon={faPlus}
+        action={createPlanAction}
+        success="Plan created"
+      >
+        <PlanFields currency={currency} usdToLbpRate={usdToLbpRate} />
+      </FormDialog>
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button className="bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]" />
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <FormDialog
+        trigger={
+          <>
+            <FaIcon icon={faPen} />
+            Edit
+          </>
         }
+        triggerProps={{
+          size: "sm",
+          variant: "secondary",
+          "aria-label": `Edit ${plan.name}`,
+        }}
+        title="Edit plan"
+        submit="Save changes"
+        submitIcon={faFloppyDisk}
+        action={updatePlanAction}
+        success="Plan saved"
       >
-        <FaIcon icon={faPlus} />
-        Add plan
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New membership plan</DialogTitle>
-        </DialogHeader>
-        <form
-          className="space-y-3"
-          action={(fd) => {
-            setError(null);
-            startTransition(async () => {
-              const result = await createPlanAction(fd);
-              if (result && "error" in result && result.error) {
-                setError(result.error);
-                return;
-              }
-              setOpen(false);
-            });
-          }}
-        >
-          <PlanFields currency={currency} usdToLbpRate={usdToLbpRate} />
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-          <Button
-            type="submit"
-            disabled={pending}
-            className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-          >
-            {pending ? <Spinner /> : <FaIcon icon={faPlus} />}
-            {pending ? "Saving…" : "Create plan"}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <input type="hidden" name="id" value={plan.id} />
+        <PlanFields
+          plan={plan}
+          currency={currency}
+          usdToLbpRate={usdToLbpRate}
+        />
+      </FormDialog>
+      <ConfirmDialog
+        trigger={
+          <>
+            <FaIcon icon={plan.active ? faBan : faCheck} />
+            {plan.active ? "Deactivate" : "Activate"}
+          </>
+        }
+        label={`${plan.active ? "Deactivate" : "Activate"} ${plan.name}`}
+        title={`${plan.active ? "Deactivate" : "Activate"} ${plan.name}?`}
+        confirm={plan.active ? "Deactivate" : "Activate"}
+        action={togglePlanAction}
+        fields={{ id: String(plan.id), active: String(plan.active) }}
+        success={plan.active ? "Plan deactivated" : "Plan activated"}
+      >
+        {plan.active
+          ? "It can no longer be chosen for new members. Current subscriptions are not affected."
+          : "It can be chosen for new members again."}
+      </ConfirmDialog>
+    </div>
   );
 }

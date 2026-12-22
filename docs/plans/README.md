@@ -11,7 +11,7 @@ Written 2026-12-22 from a review of commit `18f4e46`. Each plan is one piece of 
 | 02 | [Security](02-security.md) | **Required before cloud mode holds real data** | 00 | Done |
 | 03 | [Data integrity](03-data-integrity.md) | Correct money, dates, expiry and stock | 00 | Done |
 | 04 | [Sync reliability](04-sync-reliability.md) | **Required before two devices share a gym** | 02, 03 | Done (not tried on a real Turso database) |
-| 05 | [Design](05-design.md) | Layout, colors, UI/UX | 01, 03 | To do |
+| 05 | [Design](05-design.md) | Layout, colors, UI/UX | 01, 03 | Built; screenshots awaiting your approval |
 | 06 | [Renewals and WhatsApp](06-renewals-whatsapp.md) | Quick win | 03, 05 | To do |
 | 07 | [Payments and balances](07-payments-balances.md) | Base for cash closing | 03 | To do |
 | 08 | [Refunds, expenses, audit log](08-refunds-expenses-audit.md) | Real profit and accountability | 07 | To do |

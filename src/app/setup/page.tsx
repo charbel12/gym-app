@@ -5,6 +5,7 @@ import { FaIcon } from "@/components/fa-icon";
 import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/password-input";
 import { setupAction } from "@/lib/actions";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { getSetupKind } from "@/lib/setup";
@@ -20,16 +21,16 @@ export default async function SetupPage({
   const { error } = await searchParams;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4">
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <form
         action={setupAction}
-        className="sc-page-enter w-full max-w-sm space-y-4 border border-[var(--sc-border)] bg-white p-6"
+        className="sc-page-enter w-full max-w-sm space-y-4 border border-line rounded-lg bg-surface p-6"
       >
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--sc-black)]">
+          <h1 className="font-heading text-2xl font-bold text-ink">
             Choose a password
           </h1>
-          <p className="mt-2 text-sm text-[var(--sc-subtle)]">
+          <p className="mt-2 text-sm text-subtle">
             {kind === "local"
               ? "This password protects the gym’s data on this PC."
               : "Create the owner account for this gym."}{" "}
@@ -40,37 +41,33 @@ export default async function SetupPage({
         {kind === "cloud-owner" ? (
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" required className="h-9" />
+            <Input id="email" name="email" type="email" required />
           </div>
         ) : null}
         <div className="space-y-2">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
-            className="h-9"
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirm">Repeat the password</Label>
-          <Input
+          <PasswordInput
             id="confirm"
             name="confirm"
-            type="password"
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
-            className="h-9"
           />
         </div>
-        {error ? <p className="sc-fade-in text-sm text-red-600">{error}</p> : null}
+        {error ? <p role="alert" className="sc-fade-in text-sm text-danger">{error}</p> : null}
         <SubmitButton
           pendingLabel="Saving…"
-          className="h-9 w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
+          className="w-full"
         >
           <FaIcon icon={faRightToBracket} />
           Save and enter

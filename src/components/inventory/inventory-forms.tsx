@@ -1,180 +1,127 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import {
   faCheck,
+  faMinus,
   faPlus,
-  faSliders,
 } from "@fortawesome/free-solid-svg-icons";
 import { adjustStockAction, createProductAction } from "@/lib/actions";
 import { FaIcon } from "@/components/fa-icon";
-import { Spinner } from "@/components/spinner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function InventoryForms({
-  mode,
-  product,
+export function AddProductDialog({
+  currency,
+  defaultOpen,
 }: {
-  mode: "create" | "adjust";
-  product?: { id: number; name: string; quantityOnHand: number };
+  currency: string;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button
-            size={mode === "adjust" ? "sm" : "default"}
-            variant={mode === "adjust" ? "secondary" : "default"}
-            className={
-              mode === "create"
-                ? "bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-                : "border"
-            }
+    <FormDialog
+      trigger={
+        <>
+          <FaIcon icon={faPlus} />
+          Add product
+        </>
+      }
+      title="Add product"
+      submit="Create"
+      submitIcon={faPlus}
+      action={createProductAction}
+      success="Product added"
+      defaultOpen={defaultOpen}
+    >
+      <div className="space-y-1">
+        <Label htmlFor="name">Name</Label>
+        <Input id="name" name="name" required />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="sku">SKU</Label>
+        <Input id="sku" name="sku" required />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <Label htmlFor="price">Price ({currency})</Label>
+          <Input
+            id="price"
+            name="price"
+            type="number"
+            step="0.01"
+            min={0}
+            required
           />
-        }
-      >
-        <FaIcon icon={mode === "create" ? faPlus : faSliders} />
-        {mode === "create" ? "Add product" : "Adjust stock"}
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {mode === "create" ? "Add product" : `Adjust · ${product?.name}`}
-          </DialogTitle>
-        </DialogHeader>
-        {mode === "create" ? (
-          <form
-            className="space-y-3"
-            action={(fd) => {
-              setError(null);
-              startTransition(async () => {
-                const result = await createProductAction(fd);
-                if (result && "error" in result && result.error) {
-                  setError(result.error);
-                  return;
-                }
-                setOpen(false);
-              });
-            }}
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" name="name" required className="h-10" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sku">SKU</Label>
-              <Input id="sku" name="sku" required className="h-10" />
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="price">Price (current)</Label>
-                <Input
-                  id="price"
-                  name="price"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  required
-                  className="h-10"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="quantity">Qty</Label>
-                <Input
-                  id="quantity"
-                  name="quantity"
-                  type="number"
-                  min={0}
-                  defaultValue={0}
-                  className="h-10"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lowStockThreshold">Low at</Label>
-                <Input
-                  id="lowStockThreshold"
-                  name="lowStockThreshold"
-                  type="number"
-                  min={0}
-                  defaultValue={5}
-                  className="h-10"
-                />
-              </div>
-            </div>
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <Button
-              type="submit"
-              disabled={pending}
-              className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-            >
-              {pending ? <Spinner /> : <FaIcon icon={faPlus} />}
-              {pending ? "Saving…" : "Create"}
-            </Button>
-          </form>
-        ) : (
-          <form
-            className="space-y-3"
-            action={(fd) => {
-              setError(null);
-              startTransition(async () => {
-                const result = await adjustStockAction(fd);
-                if (result && "error" in result && result.error) {
-                  setError(result.error);
-                  return;
-                }
-                setOpen(false);
-              });
-            }}
-          >
-            <input type="hidden" name="productId" value={product?.id} />
-            <p className="text-sm text-[var(--sc-subtle)]">
-              On hand: {product?.quantityOnHand}
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="delta">Change (+ receive / − sell or waste)</Label>
-              <Input
-                id="delta"
-                name="delta"
-                type="number"
-                required
-                className="h-10"
-                placeholder="e.g. 10 or -2"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="reason">Reason</Label>
-              <Input
-                id="reason"
-                name="reason"
-                defaultValue="Adjustment"
-                className="h-10"
-              />
-            </div>
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <Button
-              type="submit"
-              disabled={pending}
-              className="w-full bg-[var(--sc-yellow)] font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-            >
-              {pending ? <Spinner /> : <FaIcon icon={faCheck} />}
-              {pending ? "Saving…" : "Apply"}
-            </Button>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="quantity">Quantity</Label>
+          <Input
+            id="quantity"
+            name="quantity"
+            type="number"
+            min={0}
+            defaultValue={0}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="lowStockThreshold">Low at</Label>
+          <Input
+            id="lowStockThreshold"
+            name="lowStockThreshold"
+            type="number"
+            min={0}
+            defaultValue={5}
+          />
+        </div>
+      </div>
+    </FormDialog>
+  );
+}
+
+/** Quick − or + on a product, always with a reason. */
+export function AdjustStockDialog({
+  product,
+  direction,
+}: {
+  product: { id: number; name: string; quantityOnHand: number };
+  direction: 1 | -1;
+}) {
+  const add = direction === 1;
+  return (
+    <FormDialog
+      trigger={<FaIcon icon={add ? faPlus : faMinus} />}
+      triggerProps={{
+        variant: "secondary",
+        size: "icon-sm",
+        "aria-label": `${add ? "Receive" : "Remove"} stock: ${product.name}`,
+      }}
+      title={`${add ? "Receive" : "Remove"} · ${product.name}`}
+      submit="Apply"
+      submitIcon={faCheck}
+      action={adjustStockAction}
+      success={`${product.name}: stock updated`}
+    >
+      <input type="hidden" name="productId" value={product.id} />
+      <p className="text-subtle">On hand: {product.quantityOnHand}</p>
+      <div className="space-y-1">
+        <Label htmlFor="delta">Change (+ receive, − remove)</Label>
+        <Input
+          id="delta"
+          name="delta"
+          type="number"
+          required
+          defaultValue={direction}
+        />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="reason">Reason</Label>
+        <Input
+          id="reason"
+          name="reason"
+          required
+          defaultValue={add ? "Delivery" : "Damaged or lost"}
+        />
+      </div>
+    </FormDialog>
   );
 }

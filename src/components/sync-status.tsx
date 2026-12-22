@@ -4,6 +4,7 @@ import { syncNowAction } from "@/lib/actions";
 import type { SyncStatusView } from "@/data/sync";
 import { SubmitButton } from "@/components/submit-button";
 import { useSyncStatus } from "@/components/sync-store";
+import { cn } from "@/lib/utils";
 
 const LABELS: Record<SyncStatusView["state"], string> = {
   local: "Local",
@@ -14,56 +15,35 @@ const LABELS: Record<SyncStatusView["state"], string> = {
   idle: "Not synced",
 };
 
-export function SyncStatus({
-  status: fromServer,
-  compact = false,
-}: {
-  status: SyncStatusView;
-  compact?: boolean;
-}) {
+/** The small indicator in the sidebar. Details are in Settings. */
+export function SyncStatus({ status: fromServer }: { status: SyncStatusView }) {
   const status = useSyncStatus(fromServer);
   if (status.mode === "local") return null;
 
-  const tone =
+  const dot =
     status.state === "synced"
-      ? "text-emerald-300"
+      ? "bg-success-tint"
       : status.state === "pending" || status.state === "idle"
-        ? "text-[var(--sc-yellow)]"
-        : "text-red-300";
+        ? "bg-brand"
+        : "bg-danger-tint";
 
   return (
-    <div className={compact ? "space-y-1" : "space-y-2"}>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">
-        Cloud sync
-      </p>
-      <p className={`text-[11px] font-semibold ${tone}`}>
+    <div className="flex items-center justify-between gap-2 px-3">
+      <p
+        role="status"
+        title={status.message}
+        className="flex items-center gap-2 text-xs font-semibold text-side-text"
+      >
+        <span className={cn("size-2 rounded-full", dot)} />
         {LABELS[status.state]}
-        {status.pendingCount ? ` · ${status.pendingCount} queued` : ""}
+        {status.pendingCount ? ` · ${status.pendingCount}` : ""}
       </p>
-      {!compact ? (
-        <p className="text-[11px] leading-snug text-[#b3b3b3]">{status.message}</p>
-      ) : (
-        <p className="text-[10px] leading-snug text-[#888]">{status.message}</p>
-      )}
-      {status.lastSyncAt ? (
-        <p className="text-[10px] text-[#888]">Last sync {status.lastSyncAt}</p>
-      ) : status.mode === "cloud" && status.state !== "synced" ? (
-        <p className="text-[10px] text-[#888]">No successful sync yet.</p>
-      ) : null}
-      {status.lastError ? (
-        <p className="text-[11px] text-red-300">{status.lastError}</p>
-      ) : null}
-      {status.fallback ? (
-        <p className="text-[10px] text-[#888]">
-          Mock hosted DB — set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN for a real
-          cloud database.
-        </p>
-      ) : null}
       <form action={syncNowAction}>
         <SubmitButton
           variant="ghost"
+          size="sm"
           pendingLabel="Syncing…"
-          className="h-7 w-full justify-start px-0 text-[11px] text-[#b3b3b3] hover:bg-transparent hover:text-white"
+          className="text-side-text hover:bg-side-raised hover:text-surface"
         >
           Sync now
         </SubmitButton>

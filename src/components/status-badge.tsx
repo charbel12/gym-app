@@ -1,18 +1,25 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-/** Status chips stay in the black / white / yellow system. */
-const styles: Record<string, string> = {
-  active: "bg-[var(--sc-yellow)] text-[var(--sc-black)] border-transparent",
-  paused: "bg-[#f0f0f0] text-[var(--sc-black)] border-transparent",
-  frozen: "bg-[#f0f0f0] text-[var(--sc-black)] border-transparent",
-  expired: "bg-[var(--sc-black)] text-white border-transparent",
-  cancelled: "bg-[#f0f0f0] text-[var(--sc-subtle)] border-transparent",
-  expiring: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
-  none: "bg-[#f0f0f0] text-[var(--sc-subtle)] border-transparent",
-  "check stock": "bg-[var(--sc-black)] text-white border-transparent",
-  low: "bg-[#fff3bf] text-[var(--sc-black)] border-transparent",
-  ok: "bg-[var(--sc-yellow)] text-[var(--sc-black)] border-transparent",
+const success = "bg-success-tint text-success";
+const warning = "bg-warning-tint text-warning";
+const danger = "bg-danger-tint text-danger";
+const neutral = "bg-neutral-tint text-neutral";
+const info = "bg-info-tint text-info";
+
+/** Every status has a word; the color only repeats it. */
+const styles: Record<string, [className: string, label: string]> = {
+  active: [success, "Active"],
+  ok: [success, "In stock"],
+  expiring: [warning, "Expiring"],
+  low: [warning, "Low stock"],
+  expired: [danger, "Expired"],
+  "check stock": [danger, "Check stock"],
+  cancelled: [neutral, "Cancelled"],
+  inactive: [neutral, "Inactive"],
+  none: [neutral, "No plan"],
+  frozen: [info, "Frozen"],
+  paused: [info, "Paused"],
 };
 
 export function StatusBadge({
@@ -22,17 +29,13 @@ export function StatusBadge({
   status: string;
   className?: string;
 }) {
-  const key = status.toLowerCase();
+  const [tone, label] = styles[status.toLowerCase()] ?? [neutral, status];
   return (
     <Badge
       variant="outline"
-      className={cn(
-        "rounded-sm font-semibold capitalize",
-        styles[key] ?? "bg-[#f0f0f0] text-[var(--sc-black)]",
-        className,
-      )}
+      className={cn("border-transparent font-semibold", tone, className)}
     >
-      {key === "none" ? "No plan" : status}
+      {label}
     </Badge>
   );
 }

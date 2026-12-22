@@ -1,171 +1,139 @@
 import Link from "next/link";
+import { IncomeChart } from "@/components/income-chart";
 import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
+import { StatCard } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { RenewDialog } from "@/components/subscriptions/subscription-actions";
+import { daysLeftLabel, renewalEnd } from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
 import { getDashboard, getSettings } from "@/lib/queries";
 
 export default async function DashboardPage() {
   const settings = await getSettings();
   const data = await getDashboard();
-  const maxBar = Math.max(
-    ...data.days.map((d) => d.membership + d.retail),
-    1,
-  );
+  const groups = [
+    {
+      title: "Expiring in the next 7 days",
+      rows: data.expiring,
+      status: "expiring",
+      empty: "No subscriptions end in the next 7 days.",
+      note: (endDate: string) => daysLeftLabel(endDate, data.today),
+    },
+    {
+      title: "Expired this week",
+      rows: data.expiredRecently,
+      status: "expired",
+      empty: "Nobody lapsed in the last 7 days.",
+      note: (endDate: string) => `Ended ${endDate}`,
+    },
+  ];
 
   return (
     <div>
-      <PageHeader
-        title="Dashboard"
-        description="Front desk overview — memberships, stock, and today’s income"
-        action={
-          <Link
-            href="/members"
-            className="sc-pressable inline-flex h-10 items-center justify-center rounded-lg bg-[var(--sc-yellow)] px-4 text-sm font-semibold text-[var(--sc-black)] hover:bg-[var(--sc-yellow-hover)]"
-          >
-            Open members
-          </Link>
-        }
-      />
+      <PageHeader title="Dashboard" description="What needs doing today" />
 
-      <section className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            label: "Active members",
-            value: String(data.activeMembers),
-            hint: "Current roster",
-          },
-          {
-            label: "Expiring in 7 days",
-            value: String(data.expiringCount),
-            hint: "Needs renewal outreach",
-            warn: true,
-          },
-          {
-            label: "Today’s income",
-            value: formatMoney(data.todayIncome, settings),
-            hint: "Memberships + retail",
-          },
-          {
-            label: "Low stock SKUs",
-            value: String(data.lowStock.length),
-            hint: data.lowStock.map((p) => p.name).slice(0, 3).join(" · ") || "All healthy",
-            warn: data.lowStock.length > 0,
-          },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="border border-[var(--sc-border)] bg-white p-3.5"
-          >
-            <p className="text-xs text-[var(--sc-subtle)]">{kpi.label}</p>
-            <p className="mt-1 font-[family-name:var(--font-display)] text-2xl tracking-tight">
-              {kpi.value}
-            </p>
-            <p
-              className={`mt-1 text-[11px] ${kpi.warn ? "text-amber-700" : "text-[var(--sc-subtle)]"}`}
-            >
-              {kpi.hint}
-            </p>
-          </div>
-        ))}
-      </section>
+      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Active members" value={data.activeMembers} />
+        <StatCard
+          label="Today’s income"
+          value={formatMoney(data.todayIncome, settings)}
+          hint="Memberships and retail"
+        />
+        <StatCard label="Expiring in 7 days" value={data.expiringCount} />
+        <StatCard label="Low stock products" value={data.lowStock.length} />
+      </div>
 
-      <section className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
-        <div className="min-w-0 overflow-hidden border border-[var(--sc-border)] bg-white p-4">
-          <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
-            Expiring soon
-          </h2>
-          {data.expiring.length === 0 ? (
-            <p className="text-sm text-[var(--sc-subtle)]">
-              No subscriptions ending in the next 7 days.
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Member</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Ends</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.expiring.map((row) => (
-                  <TableRow key={row.id} className="transition-colors hover:bg-[#f7f7f7]">
-                    <TableCell className="font-medium">
+      <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="min-w-0 space-y-4">
+          {groups.map((group) => (
+            <Panel key={group.title} title={group.title}>
+              {group.rows.length === 0 ? (
+                <p className="text-sm text-subtle">{group.empty}</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {group.rows.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center gap-3 py-2"
+                    >
                       <Link
                         href={`/members/${row.memberId}`}
                         prefetch={false}
-                        className="hover:underline"
+                        className="min-h-11 min-w-0 flex-1 py-1 hover:underline"
                       >
-                        {row.memberName}
+                        <span className="block truncate font-medium">
+                          {row.memberName}
+                        </span>
+                        <span className="block text-xs text-subtle tabular-nums">
+                          {row.planName} · {group.note(row.endDate)}
+                        </span>
                       </Link>
-                    </TableCell>
-                    <TableCell>{row.planName}</TableCell>
-                    <TableCell>{row.endDate}</TableCell>
-                    <TableCell>
-                      <StatusBadge status="expiring" />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {data.expiringCount > data.expiring.length ? (
-            <Link
-              href="/plans?filter=expiring"
-              className="mt-3 inline-block text-sm font-medium hover:underline"
-            >
-              See all {data.expiringCount}
-            </Link>
-          ) : null}
+                      <StatusBadge status={group.status} />
+                      <RenewDialog
+                        small
+                        subscriptionId={row.id}
+                        memberName={row.memberName}
+                        planName={row.planName}
+                        price={formatMoney(row.priceCents, settings)}
+                        newEndDate={renewalEnd(
+                          row,
+                          row.durationDays,
+                          data.today,
+                        )}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {group.status === "expiring" &&
+              data.expiringCount > data.expiring.length ? (
+                <Link
+                  href="/members?filter=expiring"
+                  className="mt-2 inline-block text-sm font-medium underline"
+                >
+                  See all {data.expiringCount}
+                </Link>
+              ) : null}
+            </Panel>
+          ))}
         </div>
 
-        <div className="min-w-0 border border-[var(--sc-border)] bg-white p-4">
-          <h2 className="mb-3 font-[family-name:var(--font-display)] text-base font-semibold">
-            Income mix (7 days)
-          </h2>
-          <div className="flex h-32 items-end gap-1.5">
-            {data.days.map((d) => {
-              const total = d.membership + d.retail;
-              const height = `${Math.max(8, (total / maxBar) * 100)}%`;
-              return (
-                <div
-                  key={d.date}
-                  className="sc-bar flex-1 bg-[var(--sc-yellow)]"
-                  style={{ height }}
-                  title={`${d.date}: ${formatMoney(total, settings)}`}
-                />
-              );
-            })}
-          </div>
-          <div className="mt-3 flex gap-4 text-[11px] text-[var(--sc-subtle)]">
-            <span>
-              <span className="mr-1.5 inline-block size-2 bg-[var(--sc-yellow)]" />
-              Memberships{" "}
-              {formatMoney(
-                data.days.reduce((s, d) => s + d.membership, 0),
-                settings,
-              )}
-            </span>
-            <span>
-              <span className="mr-1.5 inline-block size-2 bg-[var(--sc-black)]" />
-              Retail{" "}
-              {formatMoney(
-                data.days.reduce((s, d) => s + d.retail, 0),
-                settings,
-              )}
-            </span>
-          </div>
+        <div className="min-w-0 space-y-4">
+          <Panel title="Low stock">
+            {data.lowStock.length === 0 ? (
+              <p className="text-sm text-subtle">Everything is in stock.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {data.lowStock.slice(0, 6).map((product) => (
+                  <li key={product.id}>
+                    <Link
+                      href="/inventory?filter=low"
+                      prefetch={false}
+                      className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm hover:underline"
+                    >
+                      <span className="min-w-0 truncate font-medium">
+                        {product.name}
+                      </span>
+                      <span className="flex items-center gap-2 tabular-nums">
+                        {product.quantityOnHand} left
+                        <StatusBadge
+                          status={
+                            product.quantityOnHand < 0 ? "check stock" : "low"
+                          }
+                        />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Income, last 7 days">
+            <IncomeChart days={data.days} money={settings} />
+          </Panel>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

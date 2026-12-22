@@ -1,6 +1,7 @@
 import { setModeAction } from "@/lib/actions";
 import { NativeSubmitButton } from "@/components/submit-button";
 import type { AppMode } from "@/data/context";
+import { cn } from "@/lib/utils";
 
 export function ModeSwitch({
   mode,
@@ -10,28 +11,25 @@ export function ModeSwitch({
   locked?: boolean;
 }) {
   return (
-    <div className="space-y-2">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#777]">
-        Storage
-      </p>
-      <div className="grid grid-cols-2 gap-1">
-        {(["local", "cloud"] as const).map((value) => (
-          <form key={value} action={setModeAction}>
-            <input type="hidden" name="mode" value={value} />
-            <NativeSubmitButton
-              disabled={locked || mode === value}
-              pendingLabel="Switching…"
-              className={
-                mode === value
-                  ? "h-7 w-full rounded bg-[var(--sc-yellow)] text-[11px] font-semibold text-[var(--sc-black)] transition-colors duration-150"
-                  : "h-7 w-full rounded bg-[#1a1a1a] text-[11px] font-semibold text-[#b3b3b3] transition-colors duration-150 hover:text-white disabled:opacity-60"
-              }
-            >
-              {value === "local" ? "Local only" : "Cloud"}
-            </NativeSubmitButton>
-          </form>
-        ))}
-      </div>
+    <div role="group" aria-label="Storage mode" className="flex gap-2">
+      {(["local", "cloud"] as const).map((value) => (
+        <form key={value} action={setModeAction}>
+          <input type="hidden" name="mode" value={value} />
+          <NativeSubmitButton
+            disabled={locked || mode === value}
+            aria-pressed={mode === value}
+            pendingLabel="Switching…"
+            className={cn(
+              "h-10 rounded-lg border px-4 text-sm font-semibold max-sm:h-11",
+              mode === value
+                ? "border-ink bg-ink text-surface"
+                : "border-line bg-surface hover:bg-neutral-tint disabled:opacity-60",
+            )}
+          >
+            {value === "local" ? "Local only" : "Cloud"}
+          </NativeSubmitButton>
+        </form>
+      ))}
     </div>
   );
 }

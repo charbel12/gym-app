@@ -29,15 +29,15 @@ export function Pagination({
     return suffix ? `${pathname}?${suffix}` : pathname;
   };
   const link =
-    "sc-pressable inline-flex h-9 items-center rounded-lg border border-[var(--sc-border)] bg-white px-3 font-medium hover:bg-[#f7f7f7]";
-  const disabled = "inline-flex h-9 items-center px-3 text-[var(--sc-subtle)] opacity-50";
+    "sc-pressable inline-flex min-h-10 items-center max-sm:min-h-11 rounded-lg border border-line bg-surface px-3 font-medium hover:bg-neutral-tint";
+  const disabled = "inline-flex min-h-10 items-center max-sm:min-h-11 px-3 text-subtle opacity-50";
 
   return (
     <nav
       aria-label="Pagination"
-      className="flex items-center justify-between gap-2 border-t border-[var(--sc-border)] px-3 py-2 text-sm"
+      className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 text-sm"
     >
-      <p className="text-xs text-[var(--sc-subtle)]">
+      <p className="text-xs text-subtle">
         {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
       </p>
       <div className="flex gap-2">

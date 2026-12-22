@@ -1,24 +1,19 @@
-import { PageHeader } from "@/components/page-header";
-import { StatusBadge } from "@/components/status-badge";
-import { PlanForms } from "@/components/plans/plan-forms";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatMoney } from "@/lib/money";
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
+import { EmptyState } from "@/components/empty-state";
+import { MoneyText } from "@/components/money-text";
+import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
+import { Panel } from "@/components/panel";
+import { PlanForms } from "@/components/plans/plan-forms";
+import { StatusBadge } from "@/components/status-badge";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import {
   PAGE_SIZE,
   getSettings,
   listLiveSubscriptions,
   listPlans,
 } from "@/lib/queries";
-import { getActor, isOwnerRole } from "@/lib/permissions";
 
 export default async function PlansPage({
   searchParams,
@@ -34,15 +29,15 @@ export default async function PlansPage({
     expiringOnly,
   });
   const actor = await getActor();
-  const canEditCatalog = Boolean(actor && isOwnerRole(actor.role));
+  const canEdit = Boolean(actor && isOwnerRole(actor.role));
 
   return (
     <div>
       <PageHeader
-        title="Plans & subscriptions"
-        description="Catalog membership products and see who is on each plan"
+        title="Plans"
+        description="What you sell, and who is on it"
         action={
-          canEditCatalog ? (
+          canEdit ? (
             <PlanForms
               currency={settings.currency}
               usdToLbpRate={settings.usdToLbpRate}
@@ -51,93 +46,97 @@ export default async function PlansPage({
         }
       />
 
-      <div className="mb-6 overflow-hidden border border-[var(--sc-border)] bg-white">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Plan</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Price</TableHead>
-              <TableHead>Credits</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {plans.map((p) => (
-              <TableRow key={p.id} className="transition-colors hover:bg-[#f7f7f7]">
-                <TableCell>
-                  <div className="font-medium">{p.name}</div>
-                  <div className="text-xs text-[var(--sc-subtle)]">
-                    {p.description}
-                  </div>
-                </TableCell>
-                <TableCell>{p.durationDays} days</TableCell>
-                <TableCell>
-                  {formatMoney(p.priceCents, settings)}
-                </TableCell>
-                <TableCell>{p.classCredits ?? "—"}</TableCell>
-                <TableCell>
-                  <StatusBadge status={p.active ? "active" : "cancelled"} />
-                </TableCell>
-                <TableCell>
-                  {canEditCatalog ? (
-                    <PlanForms
-                      plan={p}
-                      currency={settings.currency}
-                      usdToLbpRate={settings.usdToLbpRate}
-                    />
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="border border-[var(--sc-border)] bg-white p-5">
-        <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
-          {expiringOnly
-            ? "Ending in the next 7 days"
-            : "Active & frozen subscriptions"}
-        </h2>
-        {expiringOnly ? (
-          <Link
-            href="/plans"
-            className="-mt-2 mb-3 inline-block text-sm font-medium hover:underline"
-          >
-            Show all active & frozen
-          </Link>
-        ) : null}
-        {subs.length === 0 ? (
-          <p className="text-sm text-[var(--sc-subtle)]">
-            No live subscriptions. Assign a plan from a member’s detail page.
-          </p>
+      <Panel flush className="mb-4">
+        {plans.length === 0 ? (
+          <EmptyState>No plans yet.</EmptyState>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Member</TableHead>
-                <TableHead>Plan</TableHead>
-                <TableHead>Window</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {subs.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="font-medium">{s.memberName}</TableCell>
-                  <TableCell>{s.planName}</TableCell>
-                  <TableCell>
-                    {s.startDate} → {s.endDate}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={s.status} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            columns={[
+              { header: "Plan" },
+              { header: "Duration" },
+              { header: "Price", end: true },
+              { header: "Credits" },
+              { header: "Status" },
+              { header: "", end: true },
+            ]}
+            rows={plans.map((p) => ({
+              key: p.id,
+              cells: [
+                <span key="name">
+                  <span className="block font-medium">{p.name}</span>
+                  <span className="block text-xs text-subtle">
+                    {p.description}
+                  </span>
+                </span>,
+                `${p.durationDays} days`,
+                <MoneyText key="price" cents={p.priceCents} money={settings} />,
+                p.classCredits ?? "—",
+                <StatusBadge
+                  key="status"
+                  status={p.active ? "active" : "inactive"}
+                />,
+                canEdit ? (
+                  <PlanForms
+                    key="actions"
+                    plan={p}
+                    currency={settings.currency}
+                    usdToLbpRate={settings.usdToLbpRate}
+                  />
+                ) : null,
+              ],
+            }))}
+          />
+        )}
+      </Panel>
+
+      <Panel
+        flush
+        title={
+          expiringOnly
+            ? "Ending in the next 7 days"
+            : "Active and frozen subscriptions"
+        }
+        action={
+          <Link
+            href={expiringOnly ? "/plans" : "/plans?filter=expiring"}
+            className="text-sm font-medium underline"
+          >
+            {expiringOnly ? "Show all" : "Only expiring"}
+          </Link>
+        }
+      >
+        {subs.length === 0 ? (
+          <EmptyState>
+            No live subscriptions. Assign a plan from a member’s profile.
+          </EmptyState>
+        ) : (
+          <DataTable
+            columns={[
+              { header: "Member" },
+              { header: "Plan" },
+              { header: "From" },
+              { header: "To" },
+              { header: "Status" },
+            ]}
+            rows={subs.map((s) => ({
+              key: s.id,
+              clickable: true,
+              cells: [
+                <Link
+                  key="member"
+                  href={`/members/${s.memberId}`}
+                  prefetch={false}
+                  className="sc-row-link"
+                >
+                  {s.memberName}
+                </Link>,
+                s.planName,
+                s.startDate,
+                s.endDate,
+                <StatusBadge key="status" status={s.status} />,
+              ],
+            }))}
+          />
         )}
         <Pagination
           pathname="/plans"
@@ -146,7 +145,7 @@ export default async function PlansPage({
           pageSize={PAGE_SIZE}
           total={total}
         />
-      </div>
+      </Panel>
     </div>
   );
 }

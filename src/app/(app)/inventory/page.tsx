@@ -1,95 +1,125 @@
-import { PageHeader } from "@/components/page-header";
-import { StatusBadge } from "@/components/status-badge";
-import { InventoryForms } from "@/components/inventory/inventory-forms";
+import Link from "next/link";
+import { DataTable } from "@/components/data-table";
+import { EmptyState } from "@/components/empty-state";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatMoney } from "@/lib/money";
+  AddProductDialog,
+  AdjustStockDialog,
+} from "@/components/inventory/inventory-forms";
+import { MoneyText } from "@/components/money-text";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
+import { StatusBadge } from "@/components/status-badge";
 import { getSettings, listAllProducts } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
-export default async function InventoryPage() {
-  const products = await listAllProducts();
+export default async function InventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string; add?: string }>;
+}) {
+  const params = await searchParams;
+  const lowOnly = params.filter === "low";
   const settings = await getSettings();
-  const lowCount = products.filter(
-    (p) => p.active && p.quantityOnHand <= p.lowStockThreshold,
-  ).length;
+  const all = await listAllProducts();
+  const isLow = (p: (typeof all)[number]) =>
+    p.active && p.quantityOnHand <= p.lowStockThreshold;
+  const lowCount = all.filter(isLow).length;
+  // Low stock first, then by name.
+  const products = (lowOnly ? all.filter(isLow) : [...all]).sort(
+    (a, b) => Number(isLow(b)) - Number(isLow(a)) || a.name.localeCompare(b.name),
+  );
 
   return (
     <div>
       <PageHeader
         title="Inventory"
-        description={
-          lowCount
-            ? `${lowCount} SKU${lowCount === 1 ? "" : "s"} at or below low-stock threshold`
-            : "Stock levels for supplements, merch, and retail"
+        description="Stock for supplements, merchandise and drinks"
+        action={
+          <AddProductDialog
+            key={params.add ?? "closed"}
+            currency={settings.currency}
+            defaultOpen={Boolean(params.add)}
+          />
         }
-        action={<InventoryForms mode="create" />}
       />
 
-      {products.length === 0 ? (
-        <div className="border border-[var(--sc-border)] bg-white p-8 text-center">
-          <p className="text-[var(--sc-subtle)]">No products yet.</p>
-          <div className="mt-4 flex justify-center">
-            <InventoryForms mode="create" />
-          </div>
-        </div>
-      ) : (
-        <div className="overflow-hidden border border-[var(--sc-border)] bg-white">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>SKU</TableHead>
-                <TableHead>Stock</TableHead>
-                <TableHead>Price</TableHead>
-                <TableHead />
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.map((p) => {
-                const low = p.quantityOnHand <= p.lowStockThreshold;
-                return (
-                  <TableRow key={p.id} className="transition-colors hover:bg-[#f7f7f7]">
-                    <TableCell className="font-medium">
-                      {p.name}
-                      {!p.active ? (
-                        <span className="ml-2 text-xs text-[var(--sc-subtle)]">
-                          (inactive)
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>{p.sku}</TableCell>
-                    <TableCell>{p.quantityOnHand}</TableCell>
-                    <TableCell>
-                      {formatMoney(p.priceCents, settings)}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge
-                        status={
-                          p.quantityOnHand < 0
-                            ? "check stock"
-                            : low
-                              ? "low"
-                              : "ok"
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <InventoryForms mode="adjust" product={p} />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+      <nav aria-label="Filter products" className="mb-4 flex gap-2">
+        {[
+          { href: "/inventory", label: "All", count: all.length, on: !lowOnly },
+          {
+            href: "/inventory?filter=low",
+            label: "Low stock",
+            count: lowCount,
+            on: lowOnly,
+          },
+        ].map((item) => (
+          <Link
+            key={item.label}
+            href={item.href}
+            prefetch={false}
+            aria-current={item.on ? "true" : undefined}
+            className={cn(
+              "sc-pressable inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium max-sm:min-h-11",
+              item.on
+                ? "border-ink bg-ink text-surface"
+                : "border-line bg-surface hover:bg-neutral-tint",
+            )}
+          >
+            {item.label}
+            <span className="tabular-nums opacity-80">{item.count}</span>
+          </Link>
+        ))}
+      </nav>
+
+      <Panel flush>
+        {products.length === 0 ? (
+          <EmptyState>
+            {lowOnly ? "Nothing is running low." : "No products yet."}
+          </EmptyState>
+        ) : (
+          <DataTable
+            columns={[
+              { header: "Product" },
+              { header: "SKU" },
+              { header: "Price", end: true },
+              { header: "Status" },
+              { header: "Stock", end: true },
+            ]}
+            rows={products.map((p) => ({
+              key: p.id,
+              cells: [
+                <span key="name" className="font-medium">
+                  {p.name}
+                </span>,
+                p.sku,
+                <MoneyText key="price" cents={p.priceCents} money={settings} />,
+                <StatusBadge
+                  key="status"
+                  status={
+                    p.quantityOnHand < 0
+                      ? "check stock"
+                      : !p.active
+                        ? "inactive"
+                        : isLow(p)
+                          ? "low"
+                          : "ok"
+                  }
+                />,
+                <span
+                  key="stock"
+                  className="inline-flex items-center justify-end gap-2"
+                >
+                  <AdjustStockDialog product={p} direction={-1} />
+                  <span className="w-10 text-center font-semibold">
+                    {p.quantityOnHand}
+                  </span>
+                  <AdjustStockDialog product={p} direction={1} />
+                </span>,
+              ],
+            }))}
+          />
+        )}
+      </Panel>
     </div>
   );
 }

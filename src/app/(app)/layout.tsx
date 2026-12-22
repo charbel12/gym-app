@@ -1,13 +1,14 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
-import { MobileNav } from "@/components/mobile-nav";
 import { DeskSync } from "@/components/desk-sync";
-import { getAppMode } from "@/data/context";
+import { MobileNav } from "@/components/mobile-nav";
+import { Toaster } from "@/components/toast";
+import { TopBar } from "@/components/top-bar";
+import { getAppMode, isHostedProcess } from "@/data/context";
 import { getSyncStatus } from "@/data/sync";
-import { isHostedProcess } from "@/data/context";
 import { isAuthenticated } from "@/lib/auth";
-import { getActor, isOwnerRole } from "@/lib/permissions";
+import { getActor } from "@/lib/permissions";
 import { getSettings } from "@/lib/queries";
 
 export default async function AppLayout({
@@ -23,42 +24,34 @@ export default async function AppLayout({
   const mode = await getAppMode();
   // Local state only: the network is never on the path of a page render.
   const syncStatus = await getSyncStatus();
-  const coaches = settings.coaches
-    .split("|")
-    .map((c) => c.trim())
-    .filter(Boolean);
   const hosted = isHostedProcess();
   const actor = await getActor();
-  const canSwitchMode = Boolean(actor && isOwnerRole(actor.role)) && !hosted;
+  const user = actor?.session?.email ?? "Local admin";
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
+    <div className="flex min-h-screen">
       <div className="hidden md:block">
         <div className="sticky top-0 h-screen">
           <AppSidebar
             gymName={settings.gymName}
-            coaches={coaches}
-            currency={settings.currency}
-            usdToLbpRate={settings.usdToLbpRate}
-            mode={mode}
-            canSwitchMode={canSwitchMode}
+            user={user}
             syncStatus={syncStatus}
           />
         </div>
       </div>
       {mode === "cloud" && !hosted ? <DeskSync status={syncStatus} /> : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar currency={settings.currency} />
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 pb-20 sm:px-6 md:pb-6">
+          {children}
+        </main>
+      </div>
       <MobileNav
         gymName={settings.gymName}
-        coaches={coaches}
-        currency={settings.currency}
-        usdToLbpRate={settings.usdToLbpRate}
-        mode={mode}
-        canSwitchMode={canSwitchMode}
+        user={user}
         syncStatus={syncStatus}
       />
-      <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5">
-        {children}
-      </main>
+      <Toaster />
     </div>
   );
 }

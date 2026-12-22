@@ -40,6 +40,8 @@ function NavProgressInner() {
       const form = event.target as HTMLFormElement;
       const method = (form.getAttribute("method") || "get").toLowerCase();
       const action = form.getAttribute("action") || "";
+      // A form handled in the page has already cancelled the navigation.
+      if (event.defaultPrevented) return;
       if (method !== "get" || action.startsWith("javascript:")) return;
       setPendingFrom(routeKey);
       window.setTimeout(() => {
@@ -48,10 +50,10 @@ function NavProgressInner() {
     };
 
     document.addEventListener("click", onClick, true);
-    document.addEventListener("submit", onSubmit, true);
+    document.addEventListener("submit", onSubmit);
     return () => {
       document.removeEventListener("click", onClick, true);
-      document.removeEventListener("submit", onSubmit, true);
+      document.removeEventListener("submit", onSubmit);
     };
   }, [routeKey]);
 
@@ -63,7 +65,7 @@ function NavProgressInner() {
       aria-label="Loading"
       className="sc-delayed pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden"
     >
-      <div className="sc-nav-bar h-full w-1/3 bg-[var(--sc-yellow)]" />
+      <div className="sc-nav-bar h-full w-1/3 bg-brand" />
     </div>
   );
 }

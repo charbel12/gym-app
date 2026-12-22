@@ -2,22 +2,12 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import {
-  faBars,
-  faBoxesStacked,
-  faCartShopping,
-  faCreditCard,
-  faGaugeHigh,
-  faGear,
-  faRightFromBracket,
-  faUsers,
-  faWallet,
-} from "@fortawesome/free-solid-svg-icons";
-import { logoutAction } from "@/lib/actions";
+import { faEllipsis } from "@fortawesome/free-solid-svg-icons";
 import { FaIcon } from "@/components/fa-icon";
 import { NavLink } from "@/components/nav-link";
-import { Button } from "@/components/ui/button";
-import { SubmitButton } from "@/components/submit-button";
+import { NavList } from "@/components/nav-list";
+import { NAV_GROUPS, isActivePath } from "@/components/nav-items";
+import { SidebarFooter } from "@/components/sidebar-footer";
 import {
   Sheet,
   SheetContent,
@@ -25,121 +15,59 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { CurrencySwitcher } from "@/components/currency-switcher";
-import { ModeSwitch } from "@/components/mode-switch";
-import { SyncStatus } from "@/components/sync-status";
-import { cn } from "@/lib/utils";
-import type { AppMode } from "@/data/context";
 import type { SyncStatusView } from "@/data/sync";
+import { cn } from "@/lib/utils";
 
-const links = [
-  { href: "/", label: "Dashboard", icon: faGaugeHigh },
-  { href: "/members", label: "Members", icon: faUsers },
-  { href: "/plans", label: "Plans", icon: faCreditCard },
-  { href: "/inventory", label: "Inventory", icon: faBoxesStacked },
-  { href: "/sell", label: "Sell", icon: faCartShopping },
-  { href: "/revenue", label: "Revenue", icon: faWallet },
-  { href: "/settings", label: "Settings", icon: faGear },
-];
+const tab =
+  "flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium";
 
+/** Phone navigation: the front desk pages, and everything else under "More". */
 export function MobileNav({
   gymName,
-  coaches,
-  currency,
-  usdToLbpRate,
-  mode,
-  canSwitchMode,
+  user,
   syncStatus,
 }: {
   gymName: string;
-  coaches: string[];
-  currency: string;
-  usdToLbpRate: number;
-  mode: AppMode;
-  canSwitchMode: boolean;
+  user: string;
   syncStatus: SyncStatusView;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [openedAt, setOpenedAt] = useState(pathname);
-  const sheetOpen = open && openedAt === pathname;
+  const main = NAV_GROUPS[0].links;
+  const inMore = !main.some((link) => isActivePath(pathname, link.href));
 
   return (
-    <div className="flex items-center justify-between border-b border-[var(--sc-border)] bg-[var(--sc-black)] px-3 py-2.5 text-white md:hidden">
-      <span className="font-[family-name:var(--font-display)] text-base font-bold text-[var(--sc-yellow)]">
-        {gymName}
-      </span>
-      <Sheet
-        open={sheetOpen}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) setOpenedAt(pathname);
-        }}
-      >
+    <div className="on-dark fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 bg-ink pb-[env(safe-area-inset-bottom)] text-side-text md:hidden">
+      {main.map(({ href, label, icon }) => {
+        const active = isActivePath(pathname, href);
+        return (
+          <NavLink
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cn(tab, active && "bg-brand text-ink")}
+          >
+            <FaIcon icon={icon} className="size-4" />
+            {label}
+          </NavLink>
+        );
+      })}
+      <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger
-          render={
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-8 text-white hover:bg-white/10"
-            />
-          }
+          className={cn(tab, inMore && "bg-brand text-ink")}
         >
-          <FaIcon icon={faBars} className="size-4" />
+          <FaIcon icon={faEllipsis} className="size-4" />
+          More
         </SheetTrigger>
-        <SheetContent side="left" className="bg-[var(--sc-black)] px-3 text-white">
-          <SheetHeader className="px-1">
-            <SheetTitle className="text-left text-[var(--sc-yellow)]">
-              {gymName}
-            </SheetTitle>
+        <SheetContent
+          side="bottom"
+          className="on-dark max-h-[85dvh] overflow-y-auto bg-ink px-2 pb-4 text-surface [&_[data-slot=sheet-close]]:text-surface"
+        >
+          <SheetHeader className="px-3">
+            <SheetTitle className="text-start text-brand">{gymName}</SheetTitle>
           </SheetHeader>
-          <nav className="mt-4 flex flex-col gap-0.5 px-1">
-            {links.map((link) => {
-              const active =
-                link.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(link.href);
-              return (
-                <NavLink
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setOpen(false)}
-                  className={cn(
-                    "sc-pressable flex items-center gap-2 rounded px-2.5 py-2 text-sm font-medium text-[#b3b3b3] hover:bg-[#141414] hover:text-white",
-                    active && "bg-[#1a1a1a] text-[var(--sc-yellow)]",
-                  )}
-                >
-                  <FaIcon icon={link.icon} className="size-3.5" />
-                  {link.label}
-                </NavLink>
-              );
-            })}
-          </nav>
-          <div className="mt-6 space-y-4 border-t border-[#222] px-1 pt-3">
-            <ModeSwitch mode={mode} locked={!canSwitchMode} />
-            <SyncStatus status={syncStatus} compact />
-            <CurrencySwitcher currency={currency} usdToLbpRate={usdToLbpRate} />
-            <div>
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#777]">
-                Coaches
-              </p>
-              <ul className="space-y-1 text-xs text-[#b3b3b3]">
-                {coaches.map((name) => (
-                  <li key={name}>{name}</li>
-                ))}
-              </ul>
-            </div>
-            <form action={logoutAction}>
-              <SubmitButton
-                variant="ghost"
-                pendingLabel="Signing out…"
-                className="h-8 w-full justify-start gap-1.5 px-0 text-xs text-[#b3b3b3] hover:bg-transparent hover:text-white"
-              >
-                <FaIcon icon={faRightFromBracket} className="size-3" />
-                Sign out
-              </SubmitButton>
-            </form>
-          </div>
+          <NavList onNavigate={() => setOpen(false)} />
+          <SidebarFooter user={user} syncStatus={syncStatus} />
         </SheetContent>
       </Sheet>
     </div>

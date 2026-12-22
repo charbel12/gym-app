@@ -152,12 +152,13 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 
 ## What’s included
 
-- Dashboard: active members, expiring soon, today’s income, low stock, 7-day income bars
-- Members: search, create/edit (with plan), detail with assign / renew / freeze
+- Dashboard: subscriptions expiring or just expired (renew in place), low stock, today’s income, stacked 7-day chart
+- Members: search as you type, filters by state, add/edit, profile with renew (confirmed, with price and new end date) / assign / freeze
 - Plans: catalog with create / edit / deactivate
-- Inventory: products, low-stock badges, stock adjustments
-- Sell (POS): cart checkout that decrements stock and posts retail revenue
-- Revenue: date-range ledger for memberships + retail
-- Settings: Local only / Cloud, gym id, sync status, password change, and (for owners) desk users
+- Inventory: low stock first, quick + / − with a reason
+- Sell (POS): product grid with search, cart, cash / card / transfer, total in USD and LBP
+- Revenue: period presets, comparison with the previous period, date-range ledger
+- Settings: gym, money, users, cloud and sync
+- Find a member from any page with Ctrl/Cmd+K; works on phones
 
 Dates follow the gym's clock (`settings.timezone`, default `Asia/Beirut`). A subscription is valid through its end date and then shows as expired. Frozen days are returned on unfreeze or renewal. Stock is the sum of its movements, so sales made on two devices both count; if that leaves it below zero the inventory page shows "Check stock".

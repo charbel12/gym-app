@@ -30,7 +30,7 @@ import {
   valid,
 } from "./validation";
 import { addDays, daysBetween, gymToday } from "@/lib/dates";
-import { subscriptionState } from "@/lib/membership";
+import { renewalEnd, subscriptionState } from "@/lib/membership";
 import { displayToUsdCents, normalizeCurrency } from "@/lib/money";
 import { setLocalPasswordHash, verifyPassword } from "@/lib/auth";
 import {
@@ -380,17 +380,12 @@ export async function renewSubscription(input: {
     }
     const plan = await requirePlan(db, sub.planId);
 
-    // A frozen subscription gets its unused days back first.
-    const end =
-      sub.status === "frozen" && sub.frozenAt
-        ? addDays(sub.endDate, Math.max(0, daysBetween(sub.frozenAt, now)))
-        : sub.endDate;
     await qRun(
       db
         .update(subscriptions)
         .set({
           status: "active",
-          endDate: addDays(end > now ? end : now, plan.durationDays),
+          endDate: renewalEnd(sub, plan.durationDays, now),
           frozenAt: null,
           updatedAt: nowIso(),
         })

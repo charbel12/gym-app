@@ -1,29 +1,35 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
-import { PageHeader } from "@/components/page-header";
-import { StatusBadge } from "@/components/status-badge";
+import { DataTable } from "@/components/data-table";
 import { FaIcon } from "@/components/fa-icon";
 import { MemberForms } from "@/components/members/member-forms";
-import { SubscriptionActions } from "@/components/subscriptions/subscription-actions";
+import { MoneyText } from "@/components/money-text";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/panel";
+import { StatusBadge } from "@/components/status-badge";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  AssignPlanDialog,
+  FreezeButton,
+  RenewDialog,
+} from "@/components/subscriptions/subscription-actions";
+import { gymDate } from "@/lib/dates";
+import {
+  currentSubscription,
+  daysLeftLabel,
+  memberState,
+  renewalEnd,
+  subscriptionState,
+} from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
+import { planOptions } from "@/lib/plan-label";
 import {
   PAGE_SIZE,
   getMemberDetail,
   getSettings,
-  listPlans,
   getToday,
+  listPlans,
 } from "@/lib/queries";
-import { gymDate } from "@/lib/dates";
-import { memberState, subscriptionState } from "@/lib/membership";
 
 export default async function MemberDetailPage({
   params,
@@ -39,128 +45,153 @@ export default async function MemberDetailPage({
   if (!detail) notFound();
   const settings = await getSettings();
   const today = await getToday();
-  const plans = await listPlans(true);
+  const plans = planOptions(await listPlans(true), settings);
   const { member, subscriptions, payments, paymentCount } = detail;
+
+  // What the front desk most likely wants to renew: the current one, or the
+  // one that ended last.
+  const current = currentSubscription(subscriptions, today);
+  const main =
+    current ??
+    [...subscriptions]
+      .filter((s) => s.status !== "cancelled")
+      .sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+  const remaining = !current
+    ? main
+      ? `Ended ${main.endDate}`
+      : "No plan yet"
+    : current.status === "frozen"
+      ? "Frozen"
+      : daysLeftLabel(current.endDate, today);
+  const hasValidPlan = subscriptions.some(
+    (s) => subscriptionState(s, today) === "active",
+  );
+
+  const renew = (s: (typeof subscriptions)[number], small?: boolean) => (
+    <RenewDialog
+      small={small}
+      subscriptionId={s.id}
+      memberName={member.fullName}
+      planName={s.planName}
+      price={formatMoney(s.planPriceCents, settings)}
+      newEndDate={renewalEnd(s, s.planDurationDays, today)}
+    />
+  );
 
   return (
     <div>
+      <Link
+        href="/members"
+        className="mb-2 inline-flex min-h-8 items-center gap-2 text-sm text-subtle hover:underline max-sm:min-h-11"
+      >
+        <FaIcon icon={faArrowLeft} />
+        Members
+      </Link>
       <PageHeader
         title={member.fullName}
-        description={[member.email, member.phone].filter(Boolean).join(" · ")}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={memberState(member, subscriptions, today)} />
+            <span className="tabular-nums">{remaining}</span>
+            {member.phone ? <span>{member.phone}</span> : null}
+            {member.email ? <span>{member.email}</span> : null}
+          </span>
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/members"
-              className="sc-pressable inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--sc-border)] bg-white px-4 text-sm font-medium hover:bg-[#f7f7f7]"
-            >
-              <FaIcon icon={faArrowLeft} />
-              Back
-            </Link>
-            <div className="min-w-[8rem]">
-              <MemberForms mode="edit" member={member} />
-            </div>
+            {main ? renew(main) : null}
+            <AssignPlanDialog
+              memberId={member.id}
+              plans={plans}
+              hasValidPlan={hasValidPlan}
+              primary={!main}
+            />
+            <MemberForms mode="edit" member={member} />
           </div>
         }
       />
+      {member.notes ? <p className="mb-4 text-sm">{member.notes}</p> : null}
 
-      <div className="mb-4 flex items-center gap-2">
-        <StatusBadge status={memberState(member, subscriptions, today)} />
-        {member.notes ? (
-          <span className="text-sm text-[var(--sc-subtle)]">{member.notes}</span>
-        ) : null}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="border border-[var(--sc-border)] bg-white p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">
-              Subscriptions
-            </h2>
-            <SubscriptionActions
-              mode="assign"
-              memberId={member.id}
-              plans={plans}
-              hasValidPlan={subscriptions.some(
-                (s) => subscriptionState(s, today) === "active",
-              )}
-            />
-          </div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title="Subscriptions">
           {subscriptions.length === 0 ? (
-            <p className="text-sm text-[var(--sc-subtle)]">
+            <p className="text-sm text-subtle">
               No subscriptions yet. Assign a plan to start billing.
             </p>
           ) : (
             <ul className="space-y-3">
-              {subscriptions.map((s) => (
-                <li
-                  key={s.id}
-                  className="rounded-lg border border-[var(--sc-border)] p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{s.planName}</p>
-                      <p className="text-xs text-[var(--sc-subtle)]">
-                        {s.startDate} → {s.endDate} ·{" "}
-                        {formatMoney(s.planPriceCents, settings)}
-                      </p>
+              {subscriptions.map((s) => {
+                const state = subscriptionState(s, today);
+                return (
+                  <li key={s.id} className="rounded-lg border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{s.planName}</p>
+                        <p className="text-xs text-subtle tabular-nums">
+                          {s.startDate} → {s.endDate} ·{" "}
+                          {formatMoney(s.planPriceCents, settings)}
+                        </p>
+                      </div>
+                      <StatusBadge status={state} />
                     </div>
-                    <StatusBadge status={subscriptionState(s, today)} />
-                  </div>
-                  {subscriptionState(s, today) !== "cancelled" && (
-                    <div className="mt-3">
-                      <SubscriptionActions
-                        mode="manage"
-                        subscriptionId={s.id}
-                        frozen={s.status === "frozen"}
-                        expired={subscriptionState(s, today) === "expired"}
-                      />
-                    </div>
-                  )}
-                </li>
-              ))}
+                    {state !== "cancelled" ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {s.id !== main?.id ? renew(s, true) : null}
+                        {state !== "expired" ? (
+                          <FreezeButton
+                            subscriptionId={s.id}
+                            frozen={state === "frozen"}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
-        </div>
+        </Panel>
 
-        <div className="border border-[var(--sc-border)] bg-white p-5">
-          <h2 className="mb-4 font-[family-name:var(--font-display)] text-lg font-semibold">
-            Payment history
-          </h2>
+        <Panel title="Payment history" flush>
           {payments.length === 0 ? (
-            <p className="text-sm text-[var(--sc-subtle)]">No payments yet.</p>
+            <p className="p-4 text-sm text-subtle">No payments yet.</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Note</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payments.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>{gymDate(p.paidAt, settings.timezone)}</TableCell>
-                    <TableCell>{p.note || p.method}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatMoney(p.amountCents, settings)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={[
+                { header: "Date" },
+                { header: "Note" },
+                { header: "Method" },
+                { header: "Amount", end: true },
+              ]}
+              rows={payments.map((p) => ({
+                key: p.id,
+                cells: [
+                  gymDate(p.paidAt, settings.timezone),
+                  p.note || "Payment",
+                  <span key="method" className="capitalize">
+                    {p.method}
+                  </span>,
+                  <MoneyText
+                    key="amount"
+                    cents={p.amountCents}
+                    money={settings}
+                    className="font-medium"
+                  />,
+                ],
+              }))}
+            />
           )}
           {paymentCount > payments.length ? (
             <Link
               href={`/members/${member.id}?payments=${paymentLimit + PAGE_SIZE}`}
               prefetch={false}
               scroll={false}
-              className="mt-3 inline-block text-sm font-medium hover:underline"
+              className="m-4 inline-block text-sm font-medium underline"
             >
               Show more ({paymentCount - payments.length} older)
             </Link>
           ) : null}
-        </div>
+        </Panel>
       </div>
     </div>
   );

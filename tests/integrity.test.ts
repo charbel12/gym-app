@@ -292,3 +292,33 @@ describe("stock from its history", () => {
     ).toBe("2026-12-22T08:00:00.000Z");
   });
 });
+
+describe("member filters", () => {
+  it("agree with the state shown for each member", async () => {
+    await makeMember();
+    const all = await q.listMembers(undefined, 1, "all");
+    const subs = await q.getMemberSubscriptions(all.rows.map((r) => r.id));
+    expect(all.total).toBeLessThanOrEqual(q.PAGE_SIZE);
+    const counts = await q.countMembersByFilter();
+    for (const [filter, state] of [
+      ["active", "active"],
+      ["frozen", "paused"],
+      ["expired", "expired"],
+      ["none", "none"],
+    ] as const) {
+      const expected = all.rows
+        .filter(
+          (member) =>
+            memberState(
+              member,
+              subs.filter((sub) => sub.memberId === member.id),
+              today,
+            ) === state,
+        )
+        .map((member) => member.id);
+      const found = await q.listMembers(undefined, 1, filter);
+      expect(found.rows.map((member) => member.id), filter).toEqual(expected);
+      expect(counts[filter], filter).toBe(expected.length);
+    }
+  });
+});

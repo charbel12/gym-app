@@ -15,4 +15,8 @@ export {
   listProducts,
   listUsers,
   getToday,
+  MEMBER_FILTERS,
+  countMembersByFilter,
+  getIncomeTotal,
+  type MemberFilter,
 } from "@/data/queries";
