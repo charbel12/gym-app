@@ -1,5 +1,10 @@
 "use server";
 
+import {
+  backupNow,
+  confirmRestore,
+  setSecondFolder,
+} from "@/data/backup";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -25,6 +30,7 @@ import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
   addExpense,
   adjustStock,
+  noteActivity,
   closeDay,
   exchangeCash,
   reopenDay,
@@ -622,4 +628,60 @@ export async function exchangeCashAction(formData: FormData) {
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;
+}
+
+/** Backups belong to this PC, so there are none on the hosted app. */
+async function requireBackupOwner() {
+  if (isHostedProcess()) return { error: "Not available online" } as const;
+  return requireOwner();
+}
+
+export async function backupNowAction() {
+  const actor = await requireBackupOwner();
+  if ("error" in actor) return actor;
+  try {
+    await backupNow();
+  } catch (error) {
+    console.error("Backup failed:", error);
+    return { error: "The backup failed. Check the disk has room." };
+  }
+  await noteActivity(who(actor), "backup.create", "Made a backup");
+  revalidatePath("/settings/backups");
+  return { ok: true };
+}
+
+export async function setBackupFolderAction(formData: FormData) {
+  const actor = await requireBackupOwner();
+  if ("error" in actor) return actor;
+  const folder = String(formData.get("folder") || "").trim();
+  const error = setSecondFolder(folder);
+  if (error) return { error };
+  await noteActivity(
+    who(actor),
+    "backup.folder",
+    folder ? "Chose a second backup folder" : "Removed the second backup folder",
+  );
+  revalidatePath("/settings/backups");
+  return { ok: true };
+}
+
+export async function confirmRestoreAction(formData: FormData) {
+  const actor = await requireBackupOwner();
+  if ("error" in actor) return actor;
+  if ((await getAppMode()) !== "local") {
+    return { error: "Restore works in Local only mode" };
+  }
+  if (formData.get("confirm") !== "RESTORE") {
+    return { error: "Type RESTORE to confirm" };
+  }
+  await noteActivity(who(actor), "backup.restore", "Asked to restore a backup");
+  try {
+    await confirmRestore();
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Restore failed",
+    };
+  }
+  revalidatePath("/settings/backups");
+  return { ok: true };
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { faFilter } from "@fortawesome/free-solid-svg-icons";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
+import { ExportLink } from "@/components/export-link";
 import { FaIcon } from "@/components/fa-icon";
 import { MoneyText } from "@/components/money-text";
 import { RefundSaleDialog } from "@/components/money/refund-dialogs";
@@ -54,6 +55,19 @@ export default async function RevenuePage({
       <PageHeader
         title="Revenue"
         description="Money in, money given back and money spent"
+        action={
+          owner ? (
+            <div className="flex flex-wrap gap-2">
+              <ExportLink
+                kind="ledger"
+                params={{ from, to }}
+                label="Export ledger"
+              />
+              <ExportLink kind="payments" params={{ from, to }} label="Payments" />
+              <ExportLink kind="sales" params={{ from, to }} label="Sales" />
+            </div>
+          ) : null
+        }
       />
 
       <nav aria-label="Period" className="mb-3 flex flex-wrap gap-2">
@@ -165,7 +179,17 @@ export default async function RevenuePage({
                   className="font-medium"
                 />,
                 // The desk may only give back what was sold today.
-                e.sale && (owner || e.sale.soldOn === today) ? (
+                <span key="do" className="inline-flex items-center gap-2">
+                  {e.receipt ? (
+                    <Link
+                      href={e.receipt}
+                      prefetch={false}
+                      className="text-sm underline"
+                    >
+                      Receipt
+                    </Link>
+                  ) : null}
+                  {e.sale && (owner || e.sale.soldOn === today) ? (
                   <RefundSaleDialog
                     key={`refund-${e.sale.items.map((i) => i.left).join()}`}
                     saleId={e.sale.id}
@@ -173,7 +197,8 @@ export default async function RevenuePage({
                     items={e.sale.items}
                     money={money}
                   />
-                ) : null,
+                  ) : null}
+                </span>,
               ],
             }))}
           />

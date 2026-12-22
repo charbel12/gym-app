@@ -30,6 +30,10 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and choose a password. `db
 
 Local mode does not need Turso, a cloud URL, or a network.
 
+## Backups
+
+The app saves a copy of the database once a day it is used, into `backups/` in the data folder, keeping 14 days and 6 months. Settings > Backups (owner) makes one on demand, downloads it, can copy each one to a second folder such as a USB drive, and restores a file in Local only mode (close and reopen the app to finish). A backup holds personal data and password hashes. The hosted database relies on Turso's own backups.
+
 ## Cloud
 
 Cloud uses the same UI. Desk writes go to the local SQLite cache first, then an outbox syncs to the hosted database (last-write-wins). If the network is down, the desk keeps working and queues writes. Pages never wait for the network: the desk syncs in the background after each write, every minute, and when the connection returns. The server numbers every change, so a desk that reconnects late misses nothing. After a failed sync, automatic retries wait 1, 2, 5 and then 15 minutes; **Sync now** does not wait. A change the server refuses is listed in Settings. When updating, deploy the server before the desks.
@@ -157,6 +161,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 - Payments: partial payments in USD or LBP, what each member owes, and the rate used on every payment. Deploy the server before updating the desks
 - Refunds (sale or payment), expenses that can be voided, net income and gross profit, and an owner-only activity log. Desk accounts may refund a sale of the same day and add expenses
 - Cash closing: expected against counted cash in USD and LBP, currency exchanges, owner-only reopening and a one-page printable summary
+- CSV export (members, payments, sales, stock, ledger) for owners, and printable receipts for sales and payments
 - Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
 - Inventory: low stock first, quick + / − with a reason

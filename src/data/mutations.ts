@@ -1511,3 +1511,15 @@ export async function exchangeCash(
     return { ok: true as const };
   });
 }
+
+/** For things that change no records but still belong in the log. */
+export async function noteActivity(
+  actor: AuditActor,
+  action: string,
+  summary: string,
+) {
+  return mutate(async (db) => {
+    await audit(db, actor, action, "system", 0, summary);
+    return { ok: true as const };
+  });
+}

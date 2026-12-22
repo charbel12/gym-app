@@ -6,6 +6,13 @@ import {
   DEFAULT_REMINDER_TEMPLATE,
 } from "../lib/reminder";
 
+/**
+ * Stored in the database. Raise it with every new table, column or data
+ * migration: it triggers a backup first, and stops an older app from
+ * restoring a newer file.
+ */
+export const SCHEMA_VERSION = 10;
+
 const CREATE_SQL = `
 CREATE TABLE IF NOT EXISTS gyms (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -502,6 +509,7 @@ export function migrateSqlite(sqlite: Database.Database) {
       )
       .run();
   }
+  sqlite.pragma(`user_version = ${SCHEMA_VERSION}`);
 }
 
 export const MIGRATE_SQL = CREATE_SQL;

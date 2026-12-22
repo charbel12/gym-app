@@ -8,9 +8,20 @@ import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { daysLeftLabel, renewalEnd } from "@/lib/membership";
 import { formatMoney } from "@/lib/money";
 import { getDashboard, getSettings, getTotalOwed } from "@/lib/queries";
+import { daysSinceBackup } from "@/data/backup";
+import { isHostedProcess } from "@/data/context";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 
 export default async function DashboardPage() {
   const settings = await getSettings();
+  const actor = await getActor();
+  const age = daysSinceBackup();
+  // Never backed up is normal on the first page of a new install.
+  const backupLate =
+    !isHostedProcess() &&
+    Boolean(actor && isOwnerRole(actor.role)) &&
+    age !== null &&
+    age >= 3;
   const data = await getDashboard();
   const owed = await getTotalOwed();
   const groups = [
@@ -33,6 +44,14 @@ export default async function DashboardPage() {
   return (
     <div>
       <PageHeader title="Dashboard" description="What needs doing today" />
+      {backupLate ? (
+        <p role="alert" className="mb-4 rounded-lg bg-warning-tint p-3 text-sm text-warning">
+          No backup in the last 3 days.{" "}
+          <Link href="/settings/backups" className="underline">
+            Check backups
+          </Link>
+        </p>
+      ) : null}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard label="Active members" value={data.activeMembers} />

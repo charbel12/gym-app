@@ -14,6 +14,7 @@ export {
   listPlans,
   listRenewals,
   getClosingDay,
+  getReceipt,
   listClosings,
   listExpenses,
   listActivity,

@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import {
   faCashRegister,
   faMinus,
   faPlus,
+  faPrint,
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { completeSaleAction } from "@/lib/actions";
@@ -46,6 +48,7 @@ export function PosClient({
   const [paidIn, setPaidIn] = useState(currency === "LBP" ? "LBP" : "USD");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [lastSale, setLastSale] = useState<number | null>(null);
 
   const shown = products.filter((p) =>
     p.name.toLowerCase().includes(term.trim().toLowerCase()),
@@ -93,6 +96,7 @@ export function PosClient({
       }
       setCart({});
       setMethod("cash");
+      setLastSale(result && "saleId" in result ? result.saleId : null);
       toast(`Sale recorded · ${formatMoney(total, money)}`);
     });
   }
@@ -261,6 +265,16 @@ export function PosClient({
           {pending ? <Spinner /> : <FaIcon icon={faCashRegister} />}
           {pending ? "Recording…" : "Complete sale"}
         </Button>
+        {lastSale && lines.length === 0 ? (
+          <Link
+            href={`/receipts/sale/${lastSale}`}
+            prefetch={false}
+            className="mt-2 flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line text-sm font-medium hover:border-ink max-sm:min-h-11"
+          >
+            <FaIcon icon={faPrint} />
+            Print receipt
+          </Link>
+        ) : null}
       </section>
     </div>
   );

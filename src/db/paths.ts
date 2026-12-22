@@ -8,6 +8,10 @@ export function getLocalDbPath() {
   return path.join(getDataDir(), "gym.sqlite");
 }
 
+export function getBackupDir() {
+  return path.join(getDataDir(), "backups");
+}
+
 export function getHostedMockDbPath() {
   return path.join(getDataDir(), "hosted.sqlite");
 }

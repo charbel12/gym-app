@@ -1,3 +1,5 @@
+import { ExportLink } from "@/components/export-link";
+import { getActor, isOwnerRole } from "@/lib/permissions";
 import Link from "next/link";
 import { faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import { DataTable } from "@/components/data-table";
@@ -64,6 +66,7 @@ export default async function MembersPage({
   const counts = await countMembersByFilter();
   const subs = await getMemberSubscriptions(members.map((m) => m.id));
   const settings = await getSettings();
+  const actor = await getActor();
   const today = await getToday();
   const balances = await getBalances(members.map((m) => m.id));
   const plans = planOptions(await listPlans(true), settings);
@@ -93,6 +96,16 @@ export default async function MembersPage({
         title="Members"
         description={`${counts.all} in total`}
         action={
+          <div className="flex flex-wrap gap-2">
+          {actor && isOwnerRole(actor.role) ? (
+            <ExportLink
+              kind="members"
+              params={{
+                q: params.q,
+                filter: filter === "all" ? undefined : filter,
+              }}
+            />
+          ) : null}
           <MemberForms
             key={params.add ?? "closed"}
             mode="create"
@@ -103,6 +116,7 @@ export default async function MembersPage({
             }}
             defaultOpen={Boolean(params.add)}
           />
+          </div>
         }
       />
 

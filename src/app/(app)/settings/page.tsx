@@ -115,6 +115,17 @@ export default async function SettingsPage({
           </Panel>
         ) : null}
 
+        {owner && !hosted ? (
+          <Panel title="Backups">
+            <Link
+              href="/settings/backups"
+              className="text-sm font-medium underline"
+            >
+              Back up or restore the data
+            </Link>
+          </Panel>
+        ) : null}
+
         {owner ? (
           <Panel title="Activity">
             <Link

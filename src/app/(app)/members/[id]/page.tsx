@@ -231,7 +231,17 @@ export default async function MemberDetailPage({
                       entry.kind === "charge" ? "text-subtle" : "font-semibold"
                     }
                   />,
-                  owner && entry.paymentId && entry.refundableCents > 0 ? (
+                  <span key="do" className="inline-flex items-center gap-2">
+                    {entry.paymentId ? (
+                      <Link
+                        href={`/receipts/payment/${entry.paymentId}`}
+                        prefetch={false}
+                        className="text-sm underline"
+                      >
+                        Receipt
+                      </Link>
+                    ) : null}
+                    {owner && entry.paymentId && entry.refundableCents > 0 ? (
                     <RefundPaymentDialog
                       key={`refund-${entry.refundableCents}`}
                       paymentId={entry.paymentId}
@@ -239,7 +249,8 @@ export default async function MemberDetailPage({
                       hasSubscription={entry.hasSubscription}
                       money={money}
                     />
-                  ) : null,
+                    ) : null}
+                  </span>,
                 ],
               }))}
             />

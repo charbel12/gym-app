@@ -1,15 +1,17 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { AppSidebar } from "@/components/app-sidebar";
 import { DeskSync } from "@/components/desk-sync";
 import { MobileNav } from "@/components/mobile-nav";
 import { Toaster } from "@/components/toast";
 import { TopBar } from "@/components/top-bar";
+import { dailyBackup } from "@/data/backup";
 import { getAppMode, isHostedProcess } from "@/data/context";
 import { getSyncStatus } from "@/data/sync";
 import { isAuthenticated } from "@/lib/auth";
 import { getActor } from "@/lib/permissions";
-import { getSettings } from "@/lib/queries";
+import { getSettings, getToday } from "@/lib/queries";
 
 export default async function AppLayout({
   children,
@@ -27,6 +29,14 @@ export default async function AppLayout({
   const hosted = isHostedProcess();
   const actor = await getActor();
   const user = actor?.session?.email ?? "Local admin";
+  if (!hosted) {
+    const today = await getToday();
+    after(() =>
+      dailyBackup(today).catch((error) =>
+        console.error("Daily backup failed:", error),
+      ),
+    );
+  }
 
   return (
     <div className="flex min-h-screen">

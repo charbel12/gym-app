@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 const success = "bg-success-tint text-success";
@@ -31,11 +30,6 @@ export function StatusBadge({
 }) {
   const [tone, label] = styles[status.toLowerCase()] ?? [neutral, status];
   return (
-    <Badge
-      variant="outline"
-      className={cn("border-transparent font-semibold", tone, className)}
-    >
-      {label}
-    </Badge>
+    <span className={cn("sc-badge", tone, className)}>{label}</span>
   );
 }

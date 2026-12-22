@@ -250,6 +250,21 @@
 .sc-table tbody tr[aria-selected="true"] {
   background: var(--color-brand-tint);
 }
+/* One class rather than a long list repeated on every row. */
+@layer components {
+  .sc-badge {
+    display: inline-flex;
+    width: fit-content;
+    height: 1.25rem;
+    align-items: center;
+    border-radius: 9999px;
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+
 .sc-row-link {
   font-weight: 500;
 }

@@ -1,3 +1,4 @@
+import { ExportLink } from "@/components/export-link";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
@@ -40,11 +41,14 @@ export default async function InventoryPage({
         title="Inventory"
         description="Stock for supplements, merchandise and drinks"
         action={
+          <div className="flex flex-wrap gap-2">
+          {owner ? <ExportLink kind="stock" /> : null}
           <AddProductDialog
             key={params.add ?? "closed"}
             currency={settings.currency}
             defaultOpen={Boolean(params.add)}
           />
+          </div>
         }
       />
 

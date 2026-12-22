@@ -69,7 +69,7 @@ export function clampPage(
   return Number.isFinite(n) && n > 1 ? Math.min(n, last) : 1;
 }
 
-function likePattern(search: string) {
+export function likePattern(search: string) {
   return `%${search.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
@@ -103,7 +103,7 @@ export const MEMBER_FILTERS = [
 export type MemberFilter = (typeof MEMBER_FILTERS)[number];
 
 /** SQL for the same rules as `memberState`. */
-function memberCondition(filter: MemberFilter, today: string) {
+export function memberCondition(filter: MemberFilter, today: string) {
   const own = (condition: SQL | undefined) =>
     sql`exists (select 1 from ${subscriptions} where ${subscriptions.memberId} = ${members.id} and ${condition})`;
   const valid = own(stateCondition("active", today));
@@ -826,6 +826,12 @@ export async function getRevenue(
         : null,
     amountCents: r.amountCents,
     method: r.method,
+    receipt:
+      r.kind === "p"
+        ? `/receipts/payment/${r.id}`
+        : r.kind === "s"
+          ? `/receipts/sale/${r.id}`
+          : null,
   }));
 
   const membershipTotal = membership?.total ?? 0;
@@ -1212,4 +1218,68 @@ export async function listClosings(limit = 31) {
       .limit(limit),
   );
   return Promise.all(rows.map(liveClosing));
+}
+
+export async function getReceipt(type: "sale" | "payment", id: number) {
+  if (!Number.isSafeInteger(id)) return null;
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  if (type === "payment") {
+    const row = await qGet(
+      db
+        .select({ p: payments, member: members.fullName })
+        .from(payments)
+        .innerJoin(members, eq(payments.memberId, members.id))
+        .where(and(eq(payments.id, id), eq(payments.gymId, gymId))),
+    );
+    if (!row) return null;
+    return {
+      at: row.p.paidAt,
+      memberId: row.p.memberId as number | null,
+      member: row.member as string | null,
+      lines: [
+        {
+          label: row.p.note ?? "Membership",
+          quantity: 1,
+          cents: row.p.amountCents,
+        },
+      ],
+      totalCents: row.p.amountCents,
+      method: row.p.method,
+      currency: row.p.tenderedCurrency,
+      rate: row.p.usdToLbpRate,
+    };
+  }
+  const sale = await qGet(
+    db
+      .select()
+      .from(sales)
+      .where(and(eq(sales.id, id), eq(sales.gymId, gymId))),
+  );
+  if (!sale) return null;
+  const items = await qAll(
+    db
+      .select({
+        label: products.name,
+        quantity: saleItems.quantity,
+        unit: saleItems.unitPriceCents,
+      })
+      .from(saleItems)
+      .innerJoin(products, eq(saleItems.productId, products.id))
+      .where(eq(saleItems.saleId, id)),
+  );
+  return {
+    at: sale.soldAt,
+    memberId: null,
+    member: null,
+    lines: items.map((i) => ({
+      label: i.label,
+      quantity: i.quantity,
+      cents: i.unit * i.quantity,
+    })),
+    totalCents: sale.totalCents,
+    method: sale.method,
+    currency: sale.tenderedCurrency,
+    rate: sale.usdToLbpRate,
+  };
 }
