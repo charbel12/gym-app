@@ -29,3 +29,4 @@ Add unrelated problems here, with the file and a short description.
 - `src/components/ui/{card,select,tabs}.tsx`: no longer imported anywhere.
 - Reminders use one message for both upcoming and lapsed members ("ends on …"); a separate one for expired would read better.
 - A refund the server rejects stays on the desk that made it (listed under Settings) and its stock movement is kept; correcting it is manual.
+- A day's closing id is its date alone, so a second gym in the same database would collide; include the gym id before there is a second gym.

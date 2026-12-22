@@ -156,6 +156,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 - Members: search as you type, filters by state, add/edit, profile with renew (confirmed, with price and new end date) / assign / freeze
 - Payments: partial payments in USD or LBP, what each member owes, and the rate used on every payment. Deploy the server before updating the desks
 - Refunds (sale or payment), expenses that can be voided, net income and gross profit, and an owner-only activity log. Desk accounts may refund a sale of the same day and add expenses
+- Cash closing: expected against counted cash in USD and LBP, currency exchanges, owner-only reopening and a one-page printable summary
 - Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
 - Inventory: low stock first, quick + / − with a reason

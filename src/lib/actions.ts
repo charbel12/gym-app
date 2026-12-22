@@ -25,6 +25,9 @@ import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
   addExpense,
   adjustStock,
+  closeDay,
+  exchangeCash,
+  reopenDay,
   refundPayment,
   refundSale,
   setProductCost,
@@ -569,6 +572,50 @@ export async function setProductCostAction(formData: FormData) {
     {
       productId: Number(formData.get("productId")),
       cost: String(formData.get("cost") || ""),
+    },
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function closeDayAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const field = (name: string) => String(formData.get(name) ?? "");
+  const result = await closeDay(
+    {
+      date: field("date"),
+      openingUsd: field("openingUsd"),
+      openingLbp: field("openingLbp"),
+      countedUsd: field("countedUsd"),
+      countedLbp: field("countedLbp"),
+      note: field("note"),
+    },
+    who(actor),
+  );
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function reopenDayAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await reopenDay(String(formData.get("date")), who(actor));
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function exchangeCashAction(formData: FormData) {
+  const actor = await requireActor();
+  if ("error" in actor) return actor;
+  const result = await exchangeCash(
+    {
+      fromCurrency: String(formData.get("fromCurrency") || "LBP"),
+      amount: String(formData.get("amount") || ""),
     },
     who(actor),
   );

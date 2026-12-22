@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getOperationalDb, type AppDb } from "@/db";
 import {
+  cashExchanges,
+  dayClosings,
   charges,
   expenses,
   refundItems,
@@ -18,6 +20,7 @@ import {
   users,
 } from "@/db/schema";
 import { audit, LOCAL_ACTOR, type AuditActor } from "./audit";
+import { cashDay } from "./cash";
 import { currentGymId, readSettingsRow } from "./context";
 import { qAll, qGet, qRun } from "./exec";
 import { enqueueOutbox } from "./outbox";
@@ -35,8 +38,15 @@ import {
   stockDelta,
   valid,
 } from "./validation";
-import { addDays, daysBetween, gymDate, gymToday } from "@/lib/dates";
+import {
+  addDays,
+  daysBetween,
+  gymDate,
+  gymToday,
+  isDate,
+} from "@/lib/dates";
 import { EXPENSE_CATEGORIES } from "@/lib/categories";
+import { closingId, formatLbp, formatUsd, needsNote } from "@/lib/closing";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
 import {
   displayToUsdCents,
@@ -1349,6 +1359,155 @@ export async function setProductCost(
     );
     await afterWrite(db, "products", await requireProduct(db, product.id));
     await audit(db, actor, "product.cost", "products", product.id, `Cost of ${product.name}: ${costCents === null ? "unknown" : formatMoney(costCents)}`);
+    return { ok: true as const };
+  });
+}
+
+/** A typed cash amount, in cents or whole pounds. */
+function readCash(value: string, currency: "USD" | "LBP") {
+  const amount = parseTendered(value, currency);
+  if (amount === null) {
+    throw new UserError(`Enter the ${currency} amount, 0 if there is none`);
+  }
+  return amount;
+}
+
+export async function closeDay(
+  input: {
+    date: string;
+    openingUsd: string;
+    openingLbp: string;
+    countedUsd: string;
+    countedLbp: string;
+    note?: string;
+  },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const { timezone, usdToLbpRate } = await getSettings();
+  const now = await today();
+  return mutate(async (db) => {
+    const { date } = input;
+    if (!isDate(date) || date > now) throw new UserError("Choose a past day");
+    const id = closingId(date);
+    const where = eq(dayClosings.id, id);
+    const existing = await qGet(db.select().from(dayClosings).where(where));
+    if (existing && !existing.reopenedAt) {
+      throw new UserError("This day is already closed");
+    }
+    const openingUsdCents = readCash(input.openingUsd, "USD");
+    const openingLbp = readCash(input.openingLbp, "LBP");
+    const countedUsdCents = readCash(input.countedUsd, "USD");
+    const countedLbp = readCash(input.countedLbp, "LBP");
+    const day = await cashDay(db, currentGymId(), date, timezone);
+    const expectedUsdCents = openingUsdCents + day.usd;
+    const expectedLbp = openingLbp + day.lbp;
+    const usdOff = countedUsdCents - expectedUsdCents;
+    const lbpOff = countedLbp - expectedLbp;
+    const note = input.note?.trim().slice(0, 500) || null;
+    if (!note && needsNote(usdOff, lbpOff, usdToLbpRate)) {
+      throw new UserError("Add a note explaining the difference");
+    }
+    const ts = nowIso();
+    const values = {
+      openingUsdCents,
+      openingLbp,
+      expectedUsdCents,
+      expectedLbp,
+      countedUsdCents,
+      countedLbp,
+      note,
+      closedBy: actor.email,
+      closedAt: ts,
+      reopenedAt: null,
+      updatedAt: ts,
+    };
+    if (existing) {
+      await qRun(db.update(dayClosings).set(values).where(where));
+    } else {
+      await qRun(
+        db.insert(dayClosings).values({
+          id,
+          gymId: currentGymId(),
+          businessDate: date,
+          createdAt: ts,
+          ...values,
+        }),
+      );
+    }
+    await afterWrite(
+      db,
+      "day_closings",
+      await qGet(db.select().from(dayClosings).where(where)),
+    );
+    await audit(db, actor, "day.close", "day_closings", id, `Closed ${date}: ${formatUsd(usdOff)} and ${formatLbp(lbpOff)} difference`);
+    return { ok: true as const };
+  });
+}
+
+export async function reopenDay(
+  date: string,
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  return mutate(async (db) => {
+    if (actor.role === "desk") {
+      throw new UserError("Only an owner can reopen a day");
+    }
+    const where = eq(dayClosings.id, closingId(date));
+    const existing = await qGet(db.select().from(dayClosings).where(where));
+    if (!existing || existing.reopenedAt) {
+      throw new UserError("That day is not closed");
+    }
+    const ts = nowIso();
+    await qRun(
+      db
+        .update(dayClosings)
+        .set({ reopenedAt: ts, updatedAt: ts })
+        .where(where),
+    );
+    await afterWrite(
+      db,
+      "day_closings",
+      await qGet(db.select().from(dayClosings).where(where)),
+    );
+    await audit(db, actor, "day.reopen", "day_closings", existing.id, `Reopened ${date}`);
+    return { ok: true as const };
+  });
+}
+
+export async function exchangeCash(
+  input: { fromCurrency: string; amount: string },
+  actor: AuditActor = LOCAL_ACTOR,
+) {
+  const rate = (await getSettings()).usdToLbpRate;
+  return mutate(async (db) => {
+    const fromCurrency = normalizeCurrency(input.fromCurrency);
+    const fromAmount = readCash(input.amount, fromCurrency);
+    if (fromAmount <= 0) throw new UserError("Enter an amount");
+    const toAmount =
+      fromCurrency === "USD"
+        ? fullAmount(fromAmount, "LBP", rate)
+        : Math.round((fromAmount * 100) / rate);
+    const ts = nowIso();
+    const row = await db
+      .insert(cashExchanges)
+      .values({
+        id: newRowId(),
+        gymId: currentGymId(),
+        fromCurrency,
+        fromAmount,
+        toAmount,
+        usdToLbpRate: rate,
+        exchangedAt: ts,
+        createdBy: actor.email,
+        createdAt: ts,
+        updatedAt: ts,
+      })
+      .returning()
+      .get();
+    await afterWrite(db, "cash_exchanges", row);
+    const out =
+      fromCurrency === "USD" ? formatUsd(fromAmount) : formatLbp(fromAmount);
+    await audit(db, actor, "cash.exchange", "cash_exchanges", row.id, `Gave ${out} from the drawer in exchange`);
     return { ok: true as const };
   });
 }

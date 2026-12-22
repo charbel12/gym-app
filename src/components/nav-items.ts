@@ -2,6 +2,7 @@ import {
   faBell,
   faBoxesStacked,
   faCartShopping,
+  faCashRegister,
   faCreditCard,
   faGaugeHigh,
   faGear,
@@ -18,6 +19,7 @@ export const NAV_GROUPS = [
       { href: "/members", label: "Members", icon: faUsers },
       { href: "/sell", label: "Sell", icon: faCartShopping },
       { href: "/renewals", label: "Renewals", icon: faBell },
+      { href: "/closing", label: "Cash closing", icon: faCashRegister },
     ],
   },
   {

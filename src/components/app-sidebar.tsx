@@ -12,7 +12,7 @@ export function AppSidebar({
   syncStatus: SyncStatusView;
 }) {
   return (
-    <aside className="on-dark flex h-full w-52 shrink-0 flex-col gap-4 overflow-y-auto bg-ink px-2 py-4 text-surface">
+    <aside className="print:hidden on-dark flex h-full w-52 shrink-0 flex-col gap-4 overflow-y-auto bg-ink px-2 py-4 text-surface">
       <p className="px-3 font-heading text-lg font-bold leading-tight text-brand">
         {gymName}
       </p>

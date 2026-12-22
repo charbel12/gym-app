@@ -2,6 +2,7 @@ import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, or, sql, gt, type SQL } from "drizzle-orm";
 import { getOperationalDb } from "@/db";
 import {
+  dayClosings,
   auditLog,
   charges,
   expenses,
@@ -18,6 +19,7 @@ import {
   syncState,
   users,
 } from "@/db/schema";
+import { cashDay } from "./cash";
 import { currentGymId, readSettingsRow } from "./context";
 import {
   DEFAULT_TIMEZONE,
@@ -1148,4 +1150,66 @@ export async function listActivity(options: {
     people: await distinct(auditLog.actorEmail),
     actions: await distinct(auditLog.action),
   };
+}
+
+/** A closing with what the records say now, which late entries can change. */
+async function liveClosing(row: typeof dayClosings.$inferSelect) {
+  const db = await getOperationalDb();
+  const { timezone } = await getSettings();
+  const day = await cashDay(db, currentGymId(), row.businessDate, timezone);
+  const expectedUsdCents = row.openingUsdCents + day.usd;
+  const expectedLbp = row.openingLbp + day.lbp;
+  return {
+    ...row,
+    day,
+    differenceUsdCents: row.countedUsdCents - expectedUsdCents,
+    differenceLbp: row.countedLbp - expectedLbp,
+    changed:
+      expectedUsdCents !== row.expectedUsdCents ||
+      expectedLbp !== row.expectedLbp,
+  };
+}
+
+export async function getClosingDay(date: string) {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const { timezone } = await getSettings();
+  const row = await qGet(
+    db
+      .select()
+      .from(dayClosings)
+      .where(
+        and(eq(dayClosings.gymId, gymId), eq(dayClosings.businessDate, date)),
+      ),
+  );
+  // Yesterday's count, or the last one before this day, opens the drawer.
+  const before = await qGet(
+    db
+      .select()
+      .from(dayClosings)
+      .where(
+        and(eq(dayClosings.gymId, gymId), lt(dayClosings.businessDate, date)),
+      )
+      .orderBy(desc(dayClosings.businessDate))
+      .limit(1),
+  );
+  return {
+    day: await cashDay(db, gymId, date, timezone),
+    closing: row ? await liveClosing(row) : null,
+    openingUsdCents: before?.countedUsdCents ?? 0,
+    openingLbp: before?.countedLbp ?? 0,
+  };
+}
+
+export async function listClosings(limit = 31) {
+  const db = await getOperationalDb();
+  const rows = await qAll(
+    db
+      .select()
+      .from(dayClosings)
+      .where(eq(dayClosings.gymId, currentGymId()))
+      .orderBy(desc(dayClosings.businessDate))
+      .limit(limit),
+  );
+  return Promise.all(rows.map(liveClosing));
 }

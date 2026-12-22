@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { gymToday } from "@/lib/dates";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "./helpers/db";
@@ -144,6 +145,8 @@ function shared(db: Db) {
     refunds: query("SELECT * FROM refunds ORDER BY id"),
     refundItems: query("SELECT * FROM refund_items ORDER BY id"),
     expenses: query("SELECT * FROM expenses ORDER BY id"),
+    closings: query("SELECT * FROM day_closings ORDER BY id"),
+    exchanges: query("SELECT * FROM cash_exchanges ORDER BY id"),
     reminders: query("SELECT * FROM reminders ORDER BY id"),
   };
 }
@@ -366,6 +369,31 @@ describe("refunds and expenses", () => {
       expect(shared(desks.b.db)[table]).toEqual(shared(server)[table]);
     }
     expect(server.select().from(s.auditLog).all().length).toBeGreaterThan(0);
+  });
+});
+
+describe("closing a day on two desks", () => {
+  it("ends with one closing everywhere", async () => {
+    const date = gymToday("Asia/Beirut");
+    const close = (desk: "a" | "b", counted: string) => {
+      onDesk(desk);
+      return m.closeDay({
+        date,
+        openingUsd: "0",
+        openingLbp: "0",
+        countedUsd: counted,
+        countedLbp: "0",
+        note: `counted on ${desk}`,
+      });
+    };
+    expect(await close("a", "10")).toEqual({ ok: true });
+    expect(await close("b", "20")).toEqual({ ok: true });
+    await syncDesk("a");
+    await syncDesk("b");
+    await syncDesk("a");
+    expect(shared(server).closings).toHaveLength(1);
+    expect(shared(desks.a.db).closings).toEqual(shared(server).closings);
+    expect(shared(desks.b.db).closings).toEqual(shared(server).closings);
   });
 });
 

@@ -13,6 +13,8 @@ export {
   listMembers,
   listPlans,
   listRenewals,
+  getClosingDay,
+  listClosings,
   listExpenses,
   listActivity,
   getBalances,

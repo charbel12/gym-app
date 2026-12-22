@@ -191,6 +191,35 @@ CREATE TABLE IF NOT EXISTS audit_log (
   summary TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS day_closings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  business_date TEXT NOT NULL,
+  opening_usd_cents INTEGER NOT NULL,
+  opening_lbp INTEGER NOT NULL,
+  expected_usd_cents INTEGER NOT NULL,
+  expected_lbp INTEGER NOT NULL,
+  counted_usd_cents INTEGER NOT NULL,
+  counted_lbp INTEGER NOT NULL,
+  note TEXT,
+  closed_by TEXT NOT NULL,
+  closed_at TEXT NOT NULL,
+  reopened_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS cash_exchanges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
+  from_currency TEXT NOT NULL,
+  from_amount INTEGER NOT NULL,
+  to_amount INTEGER NOT NULL,
+  usd_to_lbp_rate INTEGER NOT NULL,
+  exchanged_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   gym_id INTEGER NOT NULL DEFAULT 1 REFERENCES gyms(id),
@@ -342,6 +371,8 @@ SELECT gym_id, entity, id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM (
   UNION ALL SELECT 13, gym_id, 'refund_items', id FROM refund_items
   UNION ALL SELECT 14, gym_id, 'expenses', id FROM expenses
   UNION ALL SELECT 15, gym_id, 'audit_log', id FROM audit_log
+  UNION ALL SELECT 16, gym_id, 'day_closings', id FROM day_closings
+  UNION ALL SELECT 17, gym_id, 'cash_exchanges', id FROM cash_exchanges
 )
 WHERE NOT EXISTS (SELECT 1 FROM sync_log)
 ORDER BY rank, id
@@ -366,6 +397,7 @@ CREATE INDEX IF NOT EXISTS refund_items_refund ON refund_items (refund_id);
 CREATE INDEX IF NOT EXISTS refund_items_item ON refund_items (sale_item_id);
 CREATE INDEX IF NOT EXISTS expenses_gym_at ON expenses (gym_id, spent_at);
 CREATE INDEX IF NOT EXISTS audit_gym_at ON audit_log (gym_id, created_at);
+CREATE INDEX IF NOT EXISTS exchanges_gym_at ON cash_exchanges (gym_id, exchanged_at);
 CREATE INDEX IF NOT EXISTS reminders_subscription ON reminders (subscription_id);
 CREATE INDEX IF NOT EXISTS sync_log_gym_seq ON sync_log (gym_id, seq);
 `;

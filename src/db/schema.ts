@@ -328,6 +328,46 @@ export const auditLog = sqliteTable("audit_log", {
   createdAt: text("created_at").notNull(),
 });
 
+/** The end-of-day count. The id is the date, such as 20261222. */
+export const dayClosings = sqliteTable("day_closings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  businessDate: text("business_date").notNull(),
+  openingUsdCents: integer("opening_usd_cents").notNull(),
+  openingLbp: integer("opening_lbp").notNull(),
+  expectedUsdCents: integer("expected_usd_cents").notNull(),
+  expectedLbp: integer("expected_lbp").notNull(),
+  countedUsdCents: integer("counted_usd_cents").notNull(),
+  countedLbp: integer("counted_lbp").notNull(),
+  note: text("note"),
+  closedBy: text("closed_by").notNull(),
+  closedAt: text("closed_at").notNull(),
+  reopenedAt: text("reopened_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
+/** Money moved between the two drawers, as when giving change. */
+export const cashExchanges = sqliteTable("cash_exchanges", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gymId: integer("gym_id")
+    .notNull()
+    .default(1)
+    .references(() => gyms.id),
+  fromCurrency: text("from_currency", { enum: ["USD", "LBP"] }).notNull(),
+  /** Cents for dollars, whole pounds for pounds. */
+  fromAmount: integer("from_amount").notNull(),
+  toAmount: integer("to_amount").notNull(),
+  usdToLbpRate: integer("usd_to_lbp_rate").notNull(),
+  exchangedAt: text("exchanged_at").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+
 export const syncOutbox = sqliteTable("sync_outbox", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gymId: integer("gym_id")
@@ -378,6 +418,8 @@ export const BUSINESS_TABLES = [
   "expenses",
   "reminders",
   "audit_log",
+  "day_closings",
+  "cash_exchanges",
   "users",
 ] as const;
 

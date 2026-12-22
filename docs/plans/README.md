@@ -15,7 +15,7 @@ Written 2026-12-22 from a review of commit `18f4e46`. Each plan is one piece of 
 | 06 | [Renewals and WhatsApp](06-renewals-whatsapp.md) | Quick win | 03, 05 | Done (desktop app link not tried packaged) |
 | 07 | [Payments and balances](07-payments-balances.md) | Base for cash closing | 03 | Done |
 | 08 | [Refunds, expenses, audit log](08-refunds-expenses-audit.md) | Real profit and accountability | 07 | Done |
-| 09 | [Cash closing](09-cash-closing.md) | End-of-day count in USD and LBP | 07, 08 | To do |
+| 09 | [Cash closing](09-cash-closing.md) | End-of-day count in USD and LBP | 07, 08 | Done |
 | 10 | [Backup, export, receipts](10-backup-export-receipts.md) | Protects local-only gyms | 03 | To do |
 | 11 | [Check-in](11-check-in.md) | Front-desk speed | 03, 05 | To do |
 | 12 | [Class booking](12-class-booking.md) | Uses the plan credits already stored | 11 | To do |

@@ -30,7 +30,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-screen">
-      <div className="hidden md:block">
+      <div className="hidden md:block print:hidden">
         <div className="sticky top-0 h-screen">
           <AppSidebar
             gymName={settings.gymName}
