@@ -69,7 +69,11 @@ export default async function DashboardPage() {
       ) : null}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Active members" value={data.activeMembers} />
+        <StatCard
+          label="Active members"
+          value={data.activeMembers}
+          href="/members?filter=active"
+        />
         <StatCard
           label="Check-ins today"
           value={visits.today}
@@ -85,7 +89,11 @@ export default async function DashboardPage() {
           value={data.expiringCount}
           href="/renewals"
         />
-        <StatCard label="Low stock products" value={data.lowStock.length} />
+        <StatCard
+          label="Low stock products"
+          value={data.lowStock.length}
+          href="/inventory?filter=low"
+        />
         <StatCard
           label="Owed by members"
           value={formatMoney(owed, settings)}

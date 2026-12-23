@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { LiveSearch } from "@/components/live-search";
 import { notFound } from "next/navigation";
 import {
   faArrowLeft,
   faBan,
   faComment,
-  faMagnifyingGlass,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   BookButton,
@@ -15,8 +15,6 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FaIcon } from "@/components/fa-icon";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/panel";
-import { SubmitButton } from "@/components/submit-button";
-import { Input } from "@/components/ui/input";
 import { cancelClassAction } from "@/lib/actions";
 import { BOOKING_LABELS, HOLDS_PLACE } from "@/lib/classes";
 import { gymDate } from "@/lib/dates";
@@ -221,19 +219,11 @@ export default async function ClassPage({
           ) : null}
 
           <Panel title="Add a member">
-            <form className="flex flex-wrap gap-2">
-              <Input
-                name="q"
-                defaultValue={q}
-                aria-label="Name or phone"
-                placeholder="Name or phone"
-                className="min-w-0 flex-1"
-              />
-              <SubmitButton variant="secondary" pendingLabel="Searching…">
-                <FaIcon icon={faMagnifyingGlass} />
-                Find
-              </SubmitButton>
-            </form>
+            <LiveSearch
+              term={q}
+              pathname={`/schedule/${session.id}`}
+              label="Find a member to book"
+            />
             {q.length > 1 ? (
               <ul className="mt-2 divide-y divide-line">
                 {found.length === 0 ? (

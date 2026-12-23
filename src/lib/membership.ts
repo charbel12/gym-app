@@ -61,3 +61,15 @@ export function currentSubscription<
     })
     .sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
 }
+
+/** What a Renew button renews: the current subscription, else the last to end. */
+export function renewableSubscription<
+  T extends { status: string; endDate: string },
+>(subscriptions: T[], today: string) {
+  return (
+    currentSubscription(subscriptions, today) ??
+    subscriptions
+      .filter((s) => s.status !== "cancelled")
+      .sort((a, b) => b.endDate.localeCompare(a.endDate))[0]
+  );
+}

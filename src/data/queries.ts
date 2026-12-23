@@ -175,10 +175,25 @@ export async function countMembersByFilter() {
   return counts;
 }
 
+export const MEMBER_SORTS = ["name", "name-desc", "ends", "ends-desc"] as const;
+export type MemberSort = (typeof MEMBER_SORTS)[number];
+
+/** When a member's latest subscription ends; members without one sort last. */
+const latestEnd = sql`(select max(end_date) from subscriptions where subscriptions.member_id = members.id and subscriptions.status != 'cancelled')`;
+
+function memberOrder(sort: MemberSort) {
+  const byName = [asc(members.fullName), asc(members.id)];
+  if (sort === "name-desc") return [desc(members.fullName), desc(members.id)];
+  if (sort === "ends") return [sql`${latestEnd} is null`, asc(latestEnd), ...byName];
+  if (sort === "ends-desc") return [sql`${latestEnd} is null`, desc(latestEnd), ...byName];
+  return byName;
+}
+
 export async function listMembers(
   search?: string,
   page?: number | string,
   filter: MemberFilter = "all",
+  sort: MemberSort = "name",
 ) {
   const today = await getToday();
   const db = await getOperationalDb();
@@ -207,7 +222,7 @@ export async function listMembers(
       .select()
       .from(members)
       .where(where)
-      .orderBy(asc(members.fullName), asc(members.id))
+      .orderBy(...memberOrder(sort))
       .limit(PAGE_SIZE)
       .offset((current - 1) * PAGE_SIZE),
   );

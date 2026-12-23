@@ -6,13 +6,17 @@ import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { FaIcon } from "@/components/fa-icon";
 import { MemberForms } from "@/components/members/member-forms";
-import { MemberSearch } from "@/components/members/member-search";
+import { LiveSearch } from "@/components/live-search";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Panel } from "@/components/panel";
+import { RowRenew } from "@/components/subscriptions/row-renew";
+import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { StatusBadge } from "@/components/status-badge";
 import {
   currentSubscription,
+  renewableSubscription,
+  renewalEnd,
   daysLeftLabel,
   memberState,
   subscriptionState,
@@ -21,6 +25,8 @@ import { formatMoney } from "@/lib/money";
 import { planOptions } from "@/lib/plan-label";
 import {
   MEMBER_FILTERS,
+  MEMBER_SORTS,
+  type MemberSort,
   PAGE_SIZE,
   countMembersByFilter,
   getBalances,
@@ -48,6 +54,7 @@ export default async function MembersPage({
   searchParams,
 }: {
   searchParams: Promise<{
+    sort?: string;
     q?: string;
     id?: string;
     page?: string;
@@ -58,10 +65,13 @@ export default async function MembersPage({
   const params = await searchParams;
   const filter =
     MEMBER_FILTERS.find((f) => f === params.filter) ?? ("all" as const);
+  const sort: MemberSort =
+    MEMBER_SORTS.find((v) => v === params.sort) ?? "name";
   const { rows: members, total, page } = await listMembers(
     params.q,
     params.page,
     filter,
+    sort,
   );
   const counts = await countMembersByFilter();
   const subs = await getMemberSubscriptions(members.map((m) => m.id));
@@ -81,6 +91,12 @@ export default async function MembersPage({
       ? await getMemberSubscriptions([selected.id])
       : [];
 
+  const money = {
+    currency: settings.currency,
+    usdToLbpRate: settings.usdToLbpRate,
+  };
+  const selectedRenewable = renewableSubscription(selectedSubs, today);
+
   const href = (values: Record<string, string | undefined>) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(values)) {
@@ -89,6 +105,21 @@ export default async function MembersPage({
     const suffix = query.toString();
     return suffix ? `/members?${suffix}` : "/members";
   };
+
+  // Clicking a header sorts by it; clicking again reverses.
+  const sortHeader = (key: "name" | "ends") => ({
+    href: href({
+      q: params.q,
+      filter: params.filter,
+      sort: sort === key ? `${key}-desc` : key === "name" ? undefined : key,
+    }),
+    direction:
+      sort === key
+        ? ("ascending" as const)
+        : sort === `${key}-desc`
+          ? ("descending" as const)
+          : undefined,
+  });
 
   return (
     <div>
@@ -110,10 +141,7 @@ export default async function MembersPage({
             key={params.add ?? "closed"}
             mode="create"
             plans={plans}
-            money={{
-              currency: settings.currency,
-              usdToLbpRate: settings.usdToLbpRate,
-            }}
+            money={money}
             defaultOpen={Boolean(params.add)}
           />
           </div>
@@ -121,7 +149,13 @@ export default async function MembersPage({
       />
 
       <div className="mb-4 space-y-3">
-        <MemberSearch term={params.q ?? ""} filter={filter} />
+        <LiveSearch
+          term={params.q ?? ""}
+          keep={{
+            filter: filter === "all" ? undefined : filter,
+            sort: params.sort,
+          }}
+        />
         <nav aria-label="Filter members" className="flex flex-wrap gap-2">
           {MEMBER_FILTERS.map((value) => (
             <Link
@@ -129,6 +163,7 @@ export default async function MembersPage({
               href={href({
                 q: params.q,
                 filter: value === "all" ? undefined : value,
+                sort: params.sort,
               })}
               prefetch={false}
               aria-current={value === filter ? "true" : undefined}
@@ -151,50 +186,55 @@ export default async function MembersPage({
           <EmptyState>No members match.</EmptyState>
         </Panel>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid items-start gap-4 xl:grid-cols-[1.6fr_1fr]">
           <Panel flush>
             <DataTable
               columns={[
-                { header: "Name" },
-                { header: "Phone" },
+                { header: "Member", sort: sortHeader("name") },
                 { header: "Plan" },
                 { header: "Status" },
-                { header: "Days left" },
+                { header: "Days left", sort: sortHeader("ends") },
+                { header: "" },
               ]}
               rows={members.map((m) => {
                 const own = subs.filter((s) => s.memberId === m.id);
                 const sub = currentSubscription(own, today);
+                const renewable = renewableSubscription(own, today);
+                const select = href({
+                  q: params.q,
+                  filter: params.filter,
+                  sort: params.sort,
+                  page: params.page,
+                  id: String(m.id),
+                });
                 return {
                   key: m.id,
                   clickable: true,
                   selected: m.id === selectedId,
                   cells: [
-                    <span key="name">
-                      {/* Wide screens select; narrow ones open the page. */}
+                    <span key="name" className="flex flex-col">
+                      {/* The link covers the row. Wide screens select; narrow ones open the page. */}
                       <Link
-                        href={href({
-                          q: params.q,
-                          filter: params.filter,
-                          page: params.page,
-                          id: String(m.id),
-                        })}
+                        href={select}
                         prefetch={false}
                         scroll={false}
                         aria-current={m.id === selectedId ? "true" : undefined}
-                        className="sc-row-link hidden lg:inline"
+                        className="sc-row-link hidden xl:inline"
                       >
                         {m.fullName}
                       </Link>
                       <Link
                         href={`/members/${m.id}`}
                         prefetch={false}
-                        className="sc-row-link lg:hidden"
+                        className="sc-row-link xl:hidden"
                       >
                         {m.fullName}
                       </Link>
+                      <span className="text-xs text-subtle tabular-nums">
+                        {m.phone}
+                      </span>
                     </span>,
-                    m.phone ?? "—",
-                    sub?.planName ?? "—",
+                    (sub ?? renewable)?.planName ?? "—",
                     <span key="status" className="inline-flex flex-col items-start">
                       <StatusBadge status={memberState(m, own, today)} />
                       {(balances.get(m.id) ?? 0) > 0 ? (
@@ -203,9 +243,30 @@ export default async function MembersPage({
                         </span>
                       ) : null}
                     </span>,
-                    sub && sub.status !== "frozen"
-                      ? daysLeftLabel(sub.endDate, today)
-                      : "—",
+                    sub
+                      ? sub.status === "frozen"
+                        ? "Frozen"
+                        : daysLeftLabel(sub.endDate, today)
+                      : renewable
+                        ? `Ended ${renewable.endDate}`
+                        : "—",
+                    renewable ? (
+                      // Above the row link, so it can be pressed.
+                      <span key="renew" className="relative z-10">
+                        <RowRenew
+                          subscriptionId={renewable.id}
+                          memberName={m.fullName}
+                          planName={renewable.planName}
+                          priceCents={renewable.planPriceCents}
+                          money={money}
+                          newEndDate={renewalEnd(
+                            renewable,
+                            renewable.planDurationDays,
+                            today,
+                          )}
+                        />
+                      </span>
+                    ) : null,
                   ],
                 };
               })}
@@ -220,7 +281,7 @@ export default async function MembersPage({
           </Panel>
 
           {selected ? (
-            <Panel className="sticky top-20 hidden lg:block">
+            <Panel className="sticky top-20 hidden xl:block">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-heading text-xl font-semibold">
                   {selected.fullName}
@@ -255,12 +316,27 @@ export default async function MembersPage({
                 </ul>
               )}
               <div className="mt-4 flex flex-wrap gap-2">
+                {selectedRenewable ? (
+                  <RenewDialog
+                    key={selectedRenewable.id}
+                    subscriptionId={selectedRenewable.id}
+                    memberName={selected.fullName}
+                    planName={selectedRenewable.planName}
+                    priceCents={selectedRenewable.planPriceCents}
+                    money={money}
+                    newEndDate={renewalEnd(
+                      selectedRenewable,
+                      selectedRenewable.planDurationDays,
+                      today,
+                    )}
+                  />
+                ) : null}
                 <Link
                   href={`/members/${selected.id}`}
-                  className="sc-pressable inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold hover:bg-brand-hover"
+                  className="sc-pressable inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-semibold hover:bg-neutral-tint"
                 >
                   <FaIcon icon={faArrowRight} />
-                  Open profile
+                  {selectedRenewable ? "Open profile" : "Open profile to add a plan"}
                 </Link>
                 <MemberForms
                   key={selected.id}

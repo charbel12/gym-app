@@ -1,4 +1,11 @@
-export type Column = { header: string; end?: boolean };
+import Link from "next/link";
+
+export type Column = {
+  header: string;
+  end?: boolean;
+  /** A header that sorts: where it leads and how the column is sorted now. */
+  sort?: { href: string; direction?: "ascending" | "descending" };
+};
 export type Row = {
   key: React.Key;
   cells: React.ReactNode[];
@@ -24,8 +31,30 @@ export function DataTable({
         <thead>
           <tr>
             {columns.map((column, i) => (
-              <th key={i} className={column.end ? "text-end" : undefined}>
-                {column.header}
+              <th
+                key={i}
+                className={column.end ? "text-end" : undefined}
+                aria-sort={column.sort?.direction}
+              >
+                {column.sort ? (
+                  <Link
+                    href={column.sort.href}
+                    prefetch={false}
+                    scroll={false}
+                    className="sc-sort"
+                  >
+                    {column.header}
+                    <span aria-hidden>
+                      {column.sort.direction === "ascending"
+                        ? "↑"
+                        : column.sort.direction === "descending"
+                          ? "↓"
+                          : "↕"}
+                    </span>
+                  </Link>
+                ) : (
+                  column.header
+                )}
               </th>
             ))}
           </tr>

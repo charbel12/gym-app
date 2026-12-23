@@ -255,6 +255,9 @@ try {
     "/",
     "/members",
     "/members?q=Member+01999",
+    "/members?sort=ends",
+    "/members?filter=expired",
+    "/api/members/search?q=Member+01",
     "/members/1",
     "/renewals?tab=month",
     "/plans",
@@ -263,6 +266,8 @@ try {
     "/sell",
     "/check-in",
     "/schedule",
+    "/expenses",
+    "/closing",
     "/settings",
   ];
   const rows = [];

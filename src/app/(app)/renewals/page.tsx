@@ -97,12 +97,13 @@ export default async function RenewalsPage({
                 : null;
               return {
                 key: row.id,
+                clickable: true,
                 cells: [
                   <span key="member">
                     <Link
                       href={`/members/${row.memberId}`}
                       prefetch={false}
-                      className="block font-medium hover:underline"
+                      className="sc-row-link block"
                     >
                       {row.memberName}
                     </Link>
@@ -125,7 +126,7 @@ export default async function RenewalsPage({
                       : `Opened ${reminded}`,
                   <span
                     key="actions"
-                    className="inline-flex flex-wrap items-center justify-end gap-2"
+                    className="relative z-10 inline-flex flex-wrap items-center justify-end gap-2"
                   >
                     {number ? (
                       <WhatsAppButton

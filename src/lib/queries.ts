@@ -34,8 +34,10 @@ export {
   listUsers,
   getToday,
   MEMBER_FILTERS,
+  MEMBER_SORTS,
   countMembersByFilter,
   getIncomeTotal,
   type MemberFilter,
+  type MemberSort,
   type RenewalTab,
 } from "@/data/queries";

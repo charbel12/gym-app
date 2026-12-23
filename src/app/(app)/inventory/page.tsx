@@ -1,6 +1,7 @@
 import { ExportLink } from "@/components/export-link";
 import Link from "next/link";
 import { DataTable } from "@/components/data-table";
+import { LiveSearch } from "@/components/live-search";
 import { EmptyState } from "@/components/empty-state";
 import {
   AddProductDialog,
@@ -19,7 +20,12 @@ import { cn } from "@/lib/utils";
 export default async function InventoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; add?: string }>;
+  searchParams: Promise<{
+    filter?: string;
+    add?: string;
+    q?: string;
+    sort?: string;
+  }>;
 }) {
   const params = await searchParams;
   const lowOnly = params.filter === "low";
@@ -30,10 +36,46 @@ export default async function InventoryPage({
   const isLow = (p: (typeof all)[number]) =>
     p.active && p.quantityOnHand <= p.lowStockThreshold;
   const lowCount = all.filter(isLow).length;
-  // Low stock first, then by name.
-  const products = (lowOnly ? all.filter(isLow) : [...all]).sort(
-    (a, b) => Number(isLow(b)) - Number(isLow(a)) || a.name.localeCompare(b.name),
-  );
+  const term = params.q?.trim().toLowerCase() ?? "";
+  const [key, reverse] = (params.sort ?? "").split("-");
+  const byName = (a: (typeof all)[number], b: (typeof all)[number]) =>
+    a.name.localeCompare(b.name);
+  // Unless a column is chosen, low stock comes first, then by name.
+  const order =
+    key === "name"
+      ? byName
+      : key === "price"
+        ? (a: (typeof all)[number], b: (typeof all)[number]) =>
+            a.priceCents - b.priceCents || byName(a, b)
+        : key === "stock"
+          ? (a: (typeof all)[number], b: (typeof all)[number]) =>
+              a.quantityOnHand - b.quantityOnHand || byName(a, b)
+          : (a: (typeof all)[number], b: (typeof all)[number]) =>
+              Number(isLow(b)) - Number(isLow(a)) || byName(a, b);
+  const products = (lowOnly ? all.filter(isLow) : all)
+    .filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(term))
+    .sort((a, b) => (reverse ? order(b, a) : order(a, b)));
+
+  const href = (values: Record<string, string | undefined>) => {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(values)) {
+      if (value) query.set(name, value);
+    }
+    return query.size ? `/inventory?${query}` : "/inventory";
+  };
+  const sortHeader = (column: "name" | "price" | "stock") => ({
+    href: href({
+      q: params.q,
+      filter: params.filter,
+      sort: params.sort === column ? `${column}-desc` : column,
+    }),
+    direction:
+      params.sort === column
+        ? ("ascending" as const)
+        : params.sort === `${column}-desc`
+          ? ("descending" as const)
+          : undefined,
+  });
 
   return (
     <div>
@@ -52,11 +94,19 @@ export default async function InventoryPage({
         }
       />
 
-      <nav aria-label="Filter products" className="mb-4 flex gap-2">
+      <div className="mb-4 space-y-3">
+      <LiveSearch
+        term={params.q ?? ""}
+        pathname="/inventory"
+        keep={{ filter: params.filter, sort: params.sort }}
+        label="Search products by name or SKU"
+        placeholder="Search name or SKU…"
+      />
+      <nav aria-label="Filter products" className="flex flex-wrap gap-2">
         {[
-          { href: "/inventory", label: "All", count: all.length, on: !lowOnly },
+          { href: href({ q: params.q, sort: params.sort }), label: "All", count: all.length, on: !lowOnly },
           {
-            href: "/inventory?filter=low",
+            href: href({ q: params.q, sort: params.sort, filter: "low" }),
             label: "Low stock",
             count: lowCount,
             on: lowOnly,
@@ -79,20 +129,25 @@ export default async function InventoryPage({
           </Link>
         ))}
       </nav>
+      </div>
 
       <Panel flush>
         {products.length === 0 ? (
           <EmptyState>
-            {lowOnly ? "Nothing is running low." : "No products yet."}
+            {term
+              ? "No products match."
+              : lowOnly
+                ? "Nothing is running low."
+                : "No products yet."}
           </EmptyState>
         ) : (
           <DataTable
             columns={[
-              { header: "Product" },
+              { header: "Product", sort: sortHeader("name") },
               { header: "SKU" },
-              { header: "Price", end: true },
+              { header: "Price", end: true, sort: sortHeader("price") },
               { header: "Status" },
-              { header: "Stock", end: true },
+              { header: "Stock", end: true, sort: sortHeader("stock") },
             ]}
             rows={products.map((p) => ({
               key: p.id,
@@ -101,7 +156,7 @@ export default async function InventoryPage({
                   {p.name}
                 </span>,
                 p.sku,
-                <span key="price">
+                <span key="price" className="inline-flex items-center justify-end gap-2">
                   <MoneyText cents={p.priceCents} money={settings} />
                   {owner ? (
                     <CostDialog

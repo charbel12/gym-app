@@ -6,6 +6,23 @@ import { getDataDir, getLocalDbPath } from "./paths";
 import { applyPendingRestore, backupBeforeMigration } from "./restore";
 import * as schema from "./schema";
 
+/**
+ * On a new database, SQLite can answer "locked" to this at once, ignoring the
+ * timeout, while another process is doing the same. So try again shortly.
+ */
+function enableWal(sqlite: Database.Database) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      sqlite.pragma("journal_mode = WAL");
+      return;
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? "";
+      if (!code.startsWith("SQLITE_BUSY") || attempt === 100) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 function createLocalDb() {
   const dataDir = getDataDir();
   if (!fs.existsSync(/*turbopackIgnore: true*/ dataDir)) {
@@ -15,8 +32,9 @@ function createLocalDb() {
   // Before anything has the database open.
   applyPendingRestore(dataDir);
 
-  const sqlite = new Database(getLocalDbPath());
-  sqlite.pragma("journal_mode = WAL");
+  // Long enough to sit out another process upgrading a large database.
+  const sqlite = new Database(getLocalDbPath(), { timeout: 30_000 });
+  enableWal(sqlite);
   sqlite.pragma("foreign_keys = ON");
   backupBeforeMigration(sqlite, dataDir);
   migrateSqlite(sqlite);

@@ -91,8 +91,11 @@ export function inspectDatabase(file: string): BackupSummary {
 /** A consistent copy, including what is still in the write-ahead log. */
 export function snapshot(sqlite: Database.Database, target: string) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.rmSync(target, { force: true });
-  sqlite.prepare("VACUUM INTO ?").run(target);
+  // Under its own name first, so two processes cannot delete each other's copy.
+  const partial = `${target}.${process.pid}.tmp`;
+  fs.rmSync(partial, { force: true });
+  sqlite.prepare("VACUUM INTO ?").run(partial);
+  fs.renameSync(partial, target);
 }
 
 export function backupBeforeMigration(

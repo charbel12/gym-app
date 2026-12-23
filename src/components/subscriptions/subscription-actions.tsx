@@ -38,6 +38,8 @@ export function RenewDialog({
   money,
   newEndDate,
   small,
+  defaultOpen,
+  onClose,
 }: {
   subscriptionId: number;
   memberName: string;
@@ -46,9 +48,15 @@ export function RenewDialog({
   money: MoneySettings;
   newEndDate: string;
   small?: boolean;
+  /** Opened by the caller, which shows its own button. */
+  defaultOpen?: boolean;
+  onClose?: () => void;
 }) {
   return (
     <FormDialog
+      defaultOpen={defaultOpen}
+      hideTrigger={defaultOpen}
+      onClose={onClose}
       trigger={
         <>
           <FaIcon icon={faRotate} />

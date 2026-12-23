@@ -27,6 +27,8 @@ export function FormDialog<Result>({
   action,
   success,
   defaultOpen = false,
+  onClose,
+  hideTrigger,
   children,
 }: {
   trigger: React.ReactNode;
@@ -38,12 +40,18 @@ export function FormDialog<Result>({
   action: (formData: FormData) => Promise<Result>;
   success: string | ((result: Result) => string);
   defaultOpen?: boolean;
+  onClose?: () => void;
+  /** For a caller with its own button. */
+  hideTrigger?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const { error, pending, onSubmit, clearError } = useAction(action, {
     success,
-    onSuccess: () => setOpen(false),
+    onSuccess: () => {
+      setOpen(false);
+      onClose?.();
+    },
   });
 
   return (
@@ -51,12 +59,17 @@ export function FormDialog<Result>({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) clearError();
+        if (!next) {
+          clearError();
+          onClose?.();
+        }
       }}
     >
-      <DialogTrigger render={<Button {...triggerProps} />}>
-        {trigger}
-      </DialogTrigger>
+      {hideTrigger ? null : (
+        <DialogTrigger render={<Button {...triggerProps} />}>
+          {trigger}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

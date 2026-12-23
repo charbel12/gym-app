@@ -566,9 +566,21 @@ function normaliseTimestamps(sqlite: Database.Database) {
   if (converted) sqlite.exec("UPDATE sync_state SET pull_cursor = NULL");
 }
 
+/**
+ * Several processes can open one database at once (the build's workers, or a
+ * second copy of the app), so the whole upgrade holds the write lock: the
+ * others wait, then find nothing left to do.
+ */
 export function migrateSqlite(
   sqlite: Database.Database,
-  { server = false }: { server?: boolean } = {},
+  options: { server?: boolean } = {},
+) {
+  sqlite.transaction(() => upgrade(sqlite, options)).immediate();
+}
+
+function upgrade(
+  sqlite: Database.Database,
+  { server = false }: { server?: boolean },
 ) {
   sqlite.exec(CREATE_SQL);
 
@@ -621,16 +633,14 @@ export function migrateSqlite(
   `);
 
   sqlite.exec(BASE_ROWS_SQL);
-  sqlite.transaction(() => {
-    normaliseTimestamps(sqlite);
-    sqlite.exec(OPENING_STOCK_SQL);
-    sqlite.exec(CHARGE_BACKFILL_SQL);
-    sqlite.exec(COACH_BACKFILL_SQL);
-    const { mode } = sqlite.prepare("SELECT mode FROM settings LIMIT 1").get() as {
-      mode: string;
-    };
-    if (!server && mode !== "cloud") sqlite.exec(CODE_BACKFILL_SQL);
-  })();
+  normaliseTimestamps(sqlite);
+  sqlite.exec(OPENING_STOCK_SQL);
+  sqlite.exec(CHARGE_BACKFILL_SQL);
+  sqlite.exec(COACH_BACKFILL_SQL);
+  const { mode } = sqlite.prepare("SELECT mode FROM settings LIMIT 1").get() as {
+    mode: string;
+  };
+  if (!server && mode !== "cloud") sqlite.exec(CODE_BACKFILL_SQL);
 
   const sync = sqlite
     .prepare("SELECT id FROM sync_state WHERE gym_id = 1")

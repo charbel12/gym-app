@@ -238,6 +238,15 @@
   font-size: 0.75rem;
   font-weight: 500;
 }
+.sc-sort {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.25rem;
+}
+.sc-sort:hover {
+  color: var(--color-ink);
+}
 .sc-table tr {
   border-bottom: 1px solid var(--color-line);
 }
@@ -252,6 +261,26 @@
 }
 /* One class rather than a long list repeated on every row. */
 @layer components {
+  .sc-row-button {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    background: var(--color-surface);
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .sc-row-button:hover {
+    background: var(--color-neutral-tint);
+  }
+  @media (max-width: 639px) {
+    .sc-row-button {
+      min-height: 2.75rem;
+    }
+  }
   .sc-badge {
     display: inline-flex;
     width: fit-content;
