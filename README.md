@@ -11,6 +11,30 @@ One codebase, two storage modes:
 
 Primary delivery is a **Windows desktop installer**. The same Next app can run in a browser for development or as the hosted cloud console.
 
+## System requirements
+
+For the gym's PC:
+
+| | Needed | Recommended |
+| --- | --- | --- |
+| Windows | 10, 64-bit | 11, 64-bit, kept up to date |
+| Processor | 64-bit (x64), 2 cores | 4 cores |
+| Memory | 4 GB | 8 GB (the app itself uses about 450 MB) |
+| Free disk space | 3 GB | 15 GB on an SSD |
+| Screen | 1024 × 700 | 1366 × 768 or larger |
+| Backup drive | none | USB drive or synced folder, 16 GB or more |
+| Internet | none in Local only mode | for Cloud mode and WhatsApp reminders |
+
+- The app takes about 500 MB installed (the installer is 162 MB). Node.js, a browser and a database server are **not** needed.
+- A busy gym adds about 30 MB of data a year. With backups that is about 0.6 GB after one year and 6 GB after ten.
+- Installing for the current user needs no administrator rights.
+- Windows 7 and 8, 32-bit Windows, macOS and Linux are not supported.
+- Optional: a printer set up in Windows for receipts, and a USB code scanner for check-in (not yet tried with real hardware).
+
+Speed and memory were measured on a fast desktop (i5-14400F, 32 GB). The minimum column is an estimate that has not been tried on such a PC.
+
+To build the installer: Windows x64, Node.js 22 or newer, and internet for the first build.
+
 ## Local only
 
 Default mode. Data stays in SQLite. On first run you choose the shared admin password.
@@ -32,7 +56,28 @@ Local mode does not need Turso, a cloud URL, or a network.
 
 ## Backups
 
-The app saves a copy of the database once a day it is used, into `backups/` in the data folder, keeping 14 days and 6 months. Settings > Backups (owner) makes one on demand, downloads it, can copy each one to a second folder such as a USB drive, and restores a file in Local only mode (close and reopen the app to finish). A backup holds personal data and password hashes. The hosted database relies on Turso's own backups.
+The app saves a copy of the database once a day it is used, into `backups/` in the data folder, keeping 14 days and 6 months, in that folder and in the second one. Settings > Backups (owner) makes one on demand, downloads it, can copy each one to a second folder such as a USB drive, and restores a file in Local only mode (close and reopen the app to finish). A backup holds personal data and password hashes. The hosted database relies on Turso's own backups.
+
+## Long-term use
+
+On the day you install it at the gym:
+
+1. Set a second backup folder on a USB drive or a synced folder (Settings > Backups). Without it, a failed disk loses everything.
+2. Note the admin password somewhere safe.
+3. Check that the PC's date, time and time zone are right: records are dated by its clock.
+
+After that it looks after itself. It needs no network in Local only mode, moves to another port if its own is taken, restarts its server if it crashes, logs errors (see below), and warns on the dashboard when backups stop or the second copy fails. It does not update itself.
+
+Measured with `npm run bench -- --years 1,10` (10 years: 6,000 members, 900,000 visits, a 275 MB database). Backups then take about 5.5 GB per folder.
+
+### When something goes wrong
+
+Logs are in `%APPDATA%\spring-club\logs`:
+
+- `app.log` (and `app.old.log`): starts, server errors with the page they happened on, screen errors, crashes and restarts.
+- `install.log`: each installation, and why one failed. An `installing` line with no `completed` line means it did not finish.
+
+The owner can download them from Settings, and the app's error messages open the folder. An error screen shows a code that also appears in `app.log`. A log can contain member details, so send it only to someone you trust.
 
 ## Cloud
 
@@ -87,7 +132,7 @@ The owner can open the gym in a browser. The desk installer stays the offline-ca
 
 ## Windows installer
 
-Build on a **Windows** PC (x64) with [Node.js 20+](https://nodejs.org/):
+Build on a **Windows** PC (x64) with [Node.js 22+](https://nodejs.org/):
 
 ```bat
 npm install
@@ -149,6 +194,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 | `npm run build` / `npm start` | Production web. `npm start` uses the same `data/` folder as `npm run dev`; `SPRING_CLUB_HOST`, `SPRING_CLUB_PORT` / `PORT` and `SPRING_CLUB_DATA_DIR` override the defaults |
 | `npm test` | Tests, each on its own temporary database |
 | `npm run bench` | Page timings against a large temporary database (run `npm run build` first) |
+| `npm run bench -- --years 1,10` | Scalability: the same against years of data, with requests at once and backup times |
 | `npm run desktop:build` | Next standalone + desktop bundle |
 | `npm run electron:dev` | Electron window against `next dev` |
 | `npm run electron:preview` | Electron + local production server |

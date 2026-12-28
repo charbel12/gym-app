@@ -20,5 +20,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Restore is left out: the proxy would cut its upload off at 10 MB. That
+  // route checks the origin itself.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|api/backups/restore).*)",
+  ],
 };

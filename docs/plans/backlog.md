@@ -17,7 +17,6 @@ Ideas without a detailed plan. Write one before starting.
 ## Technical
 - Numbered migrations with a version table, instead of `CREATE IF NOT EXISTS` plus `ALTERS`.
 - Continuous integration for tests, lint and build, and a Windows build job.
-- Error log file in the desktop app, with an "Export logs" button.
 - Remove unused dependencies: check whether `lucide-react` (two files) can use Font Awesome instead.
 
 ## Found while implementing
@@ -30,6 +29,7 @@ Add unrelated problems here, with the file and a short description.
 - Reminders use one message for both upcoming and lapsed members ("ends on …"); a separate one for expired would read better.
 - A refund the server rejects stays on the desk that made it (listed under Settings) and its stock movement is kept; correcting it is manual.
 - A day's closing id is its date alone, so a second gym in the same database would collide; include the gym id before there is a second gym.
+- `tests/reliability.test.ts`: on Windows the suite reports EPERM when removing its temporary folder, though every test passes.
 - Receipts print through the browser's print window; direct receipt-printer support is not built.
 - Check-in by camera and member self-service are not built.
 - Members cannot book for themselves.

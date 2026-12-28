@@ -36,6 +36,10 @@ function createLocalDb() {
   const sqlite = new Database(getLocalDbPath(), { timeout: 30_000 });
   enableWal(sqlite);
   sqlite.pragma("foreign_keys = ON");
+  // A sale or payment must survive a power cut the moment it is confirmed.
+  sqlite.pragma("synchronous = FULL");
+  // The 2 MB default is small once years of history have built up.
+  sqlite.pragma("cache_size = -64000");
   backupBeforeMigration(sqlite, dataDir);
   migrateSqlite(sqlite);
   return drizzle(sqlite, { schema });

@@ -8,7 +8,8 @@ import { inspectDatabase, PENDING_FILE, summarise } from "@/db/restore";
 const DAILY = /^gym-(\d{4}-\d{2}-\d{2})\.sqlite$/;
 export const BACKUP_NAME = /^gym-[A-Za-z0-9-]+\.sqlite$/;
 const UPLOAD_FILE = "restore-upload.tmp";
-export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+/** Years of history pass 500 MB; one write takes at most 2 GB. */
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024 - 1;
 
 const sqlite = () => getLocalDb().$client;
 
@@ -49,13 +50,16 @@ export function setSecondFolder(folder: string) {
   return null;
 }
 
-function copyToSecondFolder(file: string) {
+/** Without holding up the desk: a USB drive can take many seconds. */
+async function copyToSecondFolder(file: string) {
   const options = readBackupOptions();
   if (!options.secondFolder) return;
   const target = path.join(options.secondFolder, path.basename(file));
   try {
-    fs.copyFileSync(file, `${target}.part`);
+    await fs.promises.copyFile(file, `${target}.part`);
     fs.renameSync(`${target}.part`, target);
+    // The same rule as the first folder, or the drive fills up and copies stop.
+    prune(options.secondFolder);
     writeOptions({ ...options, copyError: null });
   } catch (error) {
     writeOptions({
@@ -77,7 +81,8 @@ export async function createBackup(name: string) {
     await sqlite().backup(temporary);
     const copy = new Database(temporary);
     try {
-      if (copy.pragma("integrity_check", { simple: true }) !== "ok") {
+      // The full check takes many seconds on a large file and stops the app.
+      if (copy.pragma("quick_check", { simple: true }) !== "ok") {
         throw new Error("The backup failed its check");
       }
     } finally {
@@ -87,12 +92,11 @@ export async function createBackup(name: string) {
   } finally {
     fs.rmSync(temporary, { force: true });
   }
-  copyToSecondFolder(target);
+  await copyToSecondFolder(target);
   return target;
 }
 
-export function listBackups() {
-  const dir = getBackupDir();
+export function listBackups(dir = getBackupDir()) {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
@@ -121,8 +125,9 @@ export function dailiesToKeep(names: string[]) {
   return new Set([...days.slice(0, 14), ...[...months.values()].slice(0, 6)]);
 }
 
-function prune() {
-  const names = listBackups().map((b) => b.name);
+/** Removes only files this app names; anything else in the folder stays. */
+function prune(dir = getBackupDir()) {
+  const names = listBackups(dir).map((b) => b.name);
   const keep = dailiesToKeep(names);
   const others = (prefix: string) =>
     names.filter((n) => n.startsWith(prefix)).slice(5);
@@ -133,7 +138,7 @@ function prune() {
     ...others("gym-replaced-"),
     ...others("gym-manual-"),
   ]) {
-    fs.rmSync(path.join(getBackupDir(), name), { force: true });
+    fs.rmSync(path.join(dir, name), { force: true });
   }
 }
 
@@ -143,7 +148,7 @@ let running: Promise<unknown> | null = null;
 export async function dailyBackup(today: string) {
   const name = `gym-${today}.sqlite`;
   if (running || fs.existsSync(path.join(getBackupDir(), name))) return;
-  running = createBackup(name).then(prune);
+  running = createBackup(name).then(() => prune());
   try {
     await running;
   } finally {

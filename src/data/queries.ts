@@ -132,9 +132,12 @@ export function memberCondition(filter: MemberFilter, today: string) {
     case "frozen":
       return paused;
     case "owes":
-      return sql`(select coalesce(sum(amount_cents), 0) from charges where charges.member_id = ${members.id})
-        - (select coalesce(sum(amount_cents), 0) from payments where payments.member_id = ${members.id})
-        + (select coalesce(sum(amount_cents), 0) from refunds where refunds.member_id = ${members.id}) > 0`;
+      // Totalled once for everyone, not once per member.
+      return sql`${members.id} in (select member_id from (
+        select member_id, amount_cents as cents from charges
+        union all select member_id, -amount_cents from payments
+        union all select member_id, amount_cents from refunds where member_id is not null
+      ) group by member_id having sum(cents) > 0)`;
     case "expired":
       return and(
         sql`not ${paused}`,
@@ -156,22 +159,36 @@ export function memberCondition(filter: MemberFilter, today: string) {
 export async function countMembersByFilter() {
   const db = await getOperationalDb();
   const today = await getToday();
-  const counts = {} as Record<MemberFilter, number>;
-  for (const filter of MEMBER_FILTERS) {
-    const row = await qGet(
-      db
-        .select({ c: sql<number>`count(*)` })
-        .from(members)
-        .where(
-          and(
-            eq(members.gymId, currentGymId()),
-            memberCondition(filter, today),
-          ),
-        ),
-    );
-    counts[filter] = row?.c ?? 0;
-  }
-  return counts;
+  const gymId = currentGymId();
+  const flag = (condition: SQL | undefined) =>
+    sql`coalesce(max(case when ${condition} then 1 else 0 end), 0)`;
+  // One pass over the subscriptions, then the same rules as `memberCondition`.
+  const [row] = (await db.all(sql`
+    select count(*) as "all",
+      coalesce(sum(not paused and valid), 0) as active,
+      coalesce(sum(not paused and valid and not later), 0) as expiring,
+      coalesce(sum(not paused and not valid and lapsed), 0) as expired,
+      coalesce(sum(paused), 0) as frozen,
+      coalesce(sum(not paused and not valid and not lapsed), 0) as none
+    from (
+      select
+        (${members.status} = 'paused' or ${flag(stateCondition("frozen", today))}) as paused,
+        ${flag(stateCondition("active", today))} as valid,
+        ${flag(and(stateCondition("active", today), gt(subscriptions.endDate, addDays(today, 7))))} as later,
+        ${flag(stateCondition("expired", today))} as lapsed
+      from ${members}
+      left join ${subscriptions} on ${subscriptions.memberId} = ${members.id}
+      where ${members.gymId} = ${gymId}
+      group by ${members.id}
+    )
+  `)) as Omit<Record<MemberFilter, number>, "owes">[];
+  const owes = await qGet(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(members)
+      .where(and(eq(members.gymId, gymId), memberCondition("owes", today))),
+  );
+  return { ...row, owes: owes?.c ?? 0 } as Record<MemberFilter, number>;
 }
 
 export const MEMBER_SORTS = ["name", "name-desc", "ends", "ends-desc"] as const;
@@ -1245,24 +1262,28 @@ export async function listActivity(options: {
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE),
   );
-  const distinct = async (
-    column: typeof auditLog.actorEmail | typeof auditLog.action,
-  ) =>
-    (
-      await qAll(
-        db
-          .selectDistinct({ value: column })
-          .from(auditLog)
-          .where(eq(auditLog.gymId, gymId))
-          .orderBy(asc(column)),
+  // Jumps from each value to the next in the index. `distinct` would read the
+  // whole log, which only ever grows.
+  const distinct = async (column: "actor_email" | "action") => {
+    const name = sql.raw(column);
+    const next = (after?: SQL) =>
+      sql`select min(${name}) from audit_log where gym_id = ${gymId}${after ?? sql``}`;
+    const found = (await db.all(sql`
+      with recursive t(value) as (
+        ${next()}
+        union all
+        select (${next(sql` and ${name} > t.value`)}) from t where t.value is not null
       )
-    ).map((r) => r.value);
+      select value from t where value is not null
+    `)) as { value: string }[];
+    return found.map((r) => r.value);
+  };
   return {
     rows,
     count,
     page,
-    people: await distinct(auditLog.actorEmail),
-    actions: await distinct(auditLog.action),
+    people: await distinct("actor_email"),
+    actions: await distinct("action"),
   };
 }
 

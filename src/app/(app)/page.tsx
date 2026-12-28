@@ -25,7 +25,7 @@ import {
 } from "@/lib/queries";
 import { addDays, gymDate } from "@/lib/dates";
 import { compareIncome } from "@/lib/periods";
-import { daysSinceBackup } from "@/data/backup";
+import { daysSinceBackup, readBackupOptions } from "@/data/backup";
 import { isHostedProcess } from "@/data/context";
 import { getActor, isOwnerRole } from "@/lib/permissions";
 
@@ -41,11 +41,10 @@ export default async function DashboardPage() {
   const actor = await getActor();
   const age = daysSinceBackup();
   // Never backed up is normal on the first page of a new install.
-  const backupLate =
-    !isHostedProcess() &&
-    Boolean(actor && isOwnerRole(actor.role)) &&
-    age !== null &&
-    age >= 3;
+  const owner = !isHostedProcess() && Boolean(actor && isOwnerRole(actor.role));
+  const backupLate = owner && age !== null && age >= 3;
+  // An unplugged or full drive would otherwise go unnoticed for years.
+  const copyFailing = owner && Boolean(readBackupOptions().copyError);
   const data = await getDashboard();
   const owed = await getTotalOwed();
   const insights = await getDashboardInsights();
@@ -81,9 +80,11 @@ export default async function DashboardPage() {
   return (
     <div>
       <PageHeader title="Dashboard" description="What needs doing today" />
-      {backupLate ? (
+      {backupLate || copyFailing ? (
         <p role="alert" className="mb-4 rounded-lg bg-warning-tint p-3 text-sm text-warning">
-          No backup in the last 3 days.{" "}
+          {backupLate
+            ? "No backup in the last 3 days."
+            : "The last backup was not copied to your second folder."}{" "}
           <Link href="/settings/backups" className="underline">
             Check backups
           </Link>

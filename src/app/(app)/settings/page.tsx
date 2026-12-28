@@ -72,6 +72,14 @@ export default async function SettingsPage({
       ) : null}
 
       <div className="space-y-4">
+        {owner && !hosted && process.env.SPRING_CLUB_LOG_DIR ? (
+          <p className="text-sm text-subtle">
+            Something not working?{" "}
+            <a href="/api/logs" download className="underline">
+              Download the error log
+            </a>
+          </p>
+        ) : null}
         <Panel title="Gym">
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div>

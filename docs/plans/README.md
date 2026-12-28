@@ -19,6 +19,7 @@ Written 2026-12-22 from a review of commit `18f4e46`. Each plan is one piece of 
 | 10 | [Backup, export, receipts](10-backup-export-receipts.md) | Protects local-only gyms | 03 | Built; not tried on Windows or in Excel |
 | 11 | [Check-in](11-check-in.md) | Front-desk speed | 03, 05 | Built; not tried with a USB scanner |
 | 12 | [Class booking](12-class-booking.md) | Uses the plan credits already stored | 11 | Done with the default owner decisions |
+| 13 | [Long-term hardening](13-long-term-hardening.md) | Years of data, unattended use, error logs | 10 | Done (new installer not yet run on a PC) |
 | - | [Backlog](backlog.md) | Not planned in detail | | |
 
 If cloud mode is about to go live, do 02, 03 and 04 before 01. Plan 10 can move earlier: its backup part has no other dependency.
