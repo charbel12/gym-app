@@ -12,7 +12,8 @@ export function StatCard({
   href?: string;
 }) {
   return (
-    <div className="relative rounded-lg border border-line bg-surface p-4">
+    <div className="relative overflow-hidden rounded-lg border border-line bg-surface p-4">
+      <span aria-hidden className="sc-stripe absolute inset-x-0 top-0 h-1" />
       <p className="text-xs text-subtle">{label}</p>
       <p className="mt-1 font-heading text-2xl font-bold tracking-tight tabular-nums">
         {value}

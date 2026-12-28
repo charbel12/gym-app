@@ -156,14 +156,13 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 
 ## What’s included
 
-- Dashboard: subscriptions expiring or just expired (renew in place), low stock, today’s income, stacked 7-day chart
+- Dashboard: quick actions, today’s and this month’s income, net, expiring and expired subscriptions (renew in place), latest transactions, members by plan, best sellers, debts, newest members, low stock and a 7-day chart
+- Names of members, plans, and products are capitalized
 - Members: search as you type, filters by state, add/edit, profile with renew (confirmed, with price and new end date) / assign / freeze
 - Payments: partial payments in USD or LBP, what each member owes, and the rate used on every payment. Deploy the server before updating the desks
-- Refunds (sale or payment), expenses that can be voided, net income and gross profit, and an owner-only activity log. Desk accounts may refund a sale of the same day and add expenses
+- Refunds (sale or payment), net income and gross profit, and an owner-only activity log. Desk accounts may refund a sale of the same day
 - Cash closing: expected against counted cash in USD and LBP, currency exchanges, owner-only reopening and a one-page printable summary
 - CSV export (members, payments, sales, stock, ledger) for owners, and printable receipts for sales and payments
-- Check-in by QR card, name or phone, with class credits, staff overrides, visit history and busiest hours
-- Class schedule with coaches, bookings, waiting list and attendance. A credit is used when booking, kept if cancelled under 4 hours before or missed, and returned if the class is cancelled. Owners set up and schedule; any staff book
 - Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
 - Inventory: low stock first, quick + / − with a reason

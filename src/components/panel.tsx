@@ -29,7 +29,10 @@ export function Panel({
             flush ? "border-b border-line p-4" : "mb-3",
           )}
         >
-          <h2 className="font-heading text-base font-semibold">{title}</h2>
+          <h2 className="flex items-center gap-2 font-heading text-base font-semibold">
+            <span aria-hidden className="sc-gold h-4 w-1 rounded-full" />
+            {title}
+          </h2>
           {action}
         </div>
       ) : null}

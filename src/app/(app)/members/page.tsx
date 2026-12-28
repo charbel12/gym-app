@@ -13,6 +13,10 @@ import { Panel } from "@/components/panel";
 import { RowRenew } from "@/components/subscriptions/row-renew";
 import { RenewDialog } from "@/components/subscriptions/subscription-actions";
 import { StatusBadge } from "@/components/status-badge";
+import { WhatsAppButton } from "@/components/renewals/whatsapp-button";
+import { daysBetween, gymDate } from "@/lib/dates";
+import { toWhatsAppNumber } from "@/lib/phone";
+import { longDate, renderReminder, whatsappLink } from "@/lib/reminder";
 import {
   currentSubscription,
   renewableSubscription,
@@ -30,6 +34,7 @@ import {
   PAGE_SIZE,
   countMembersByFilter,
   getBalances,
+  getLastReminders,
   getMember,
   getMemberSubscriptions,
   getSettings,
@@ -79,6 +84,7 @@ export default async function MembersPage({
   const actor = await getActor();
   const today = await getToday();
   const balances = await getBalances(members.map((m) => m.id));
+  const reminders = await getLastReminders(subs.map((s) => s.id));
   const plans = planOptions(await listPlans(true), settings);
   const selectedId = params.id ? Number(params.id) : members[0]?.id;
   // The selected member may be on another page or outside the search.
@@ -140,6 +146,7 @@ export default async function MembersPage({
           <MemberForms
             key={params.add ?? "closed"}
             mode="create"
+            today={today}
             plans={plans}
             money={money}
             defaultOpen={Boolean(params.add)}
@@ -200,6 +207,20 @@ export default async function MembersPage({
                 const own = subs.filter((s) => s.memberId === m.id);
                 const sub = currentSubscription(own, today);
                 const renewable = renewableSubscription(own, today);
+                // Offer a reminder in the same 7 days as the Renewals page.
+                const ending =
+                  sub &&
+                  sub.status !== "frozen" &&
+                  daysBetween(today, sub.endDate) <= 7
+                    ? sub
+                    : undefined;
+                const number = ending
+                  ? toWhatsAppNumber(m.phone, settings.defaultCountryCode)
+                  : null;
+                const sentAt = ending && reminders.get(ending.id);
+                const reminded = sentAt
+                  ? gymDate(sentAt, settings.timezone)
+                  : null;
                 const select = href({
                   q: params.q,
                   filter: params.filter,
@@ -221,20 +242,20 @@ export default async function MembersPage({
                         aria-current={m.id === selectedId ? "true" : undefined}
                         className="sc-row-link hidden xl:inline"
                       >
-                        {m.fullName}
+                        <span className="capitalize">{m.fullName}</span>
                       </Link>
                       <Link
                         href={`/members/${m.id}`}
                         prefetch={false}
                         className="sc-row-link xl:hidden"
                       >
-                        {m.fullName}
+                        <span className="capitalize">{m.fullName}</span>
                       </Link>
                       <span className="text-xs text-subtle tabular-nums">
                         {m.phone}
                       </span>
                     </span>,
-                    (sub ?? renewable)?.planName ?? "—",
+                    <span key="name" className="capitalize">{(sub ?? renewable)?.planName ?? "—"}</span>,
                     <span key="status" className="inline-flex flex-col items-start">
                       <StatusBadge status={memberState(m, own, today)} />
                       {(balances.get(m.id) ?? 0) > 0 ? (
@@ -252,7 +273,32 @@ export default async function MembersPage({
                         : "—",
                     renewable ? (
                       // Above the row link, so it can be pressed.
-                      <span key="renew" className="relative z-10">
+                      <span
+                        key="renew"
+                        className="relative z-10 inline-flex flex-wrap items-center justify-end gap-2"
+                      >
+                        {ending && number ? (
+                          <WhatsAppButton
+                            subscriptionId={ending.id}
+                            memberName={m.fullName}
+                            href={whatsappLink(
+                              number,
+                              renderReminder(settings.reminderTemplate, {
+                                name: m.fullName,
+                                plan: ending.planName,
+                                gym: settings.gymName,
+                                date: longDate(ending.endDate),
+                              }),
+                            )}
+                          />
+                        ) : null}
+                        {reminded ? (
+                          <span className="text-xs text-subtle">
+                            {reminded === today
+                              ? "Reminded today"
+                              : `Reminded ${reminded}`}
+                          </span>
+                        ) : null}
                         <RowRenew
                           subscriptionId={renewable.id}
                           memberName={m.fullName}
@@ -284,7 +330,7 @@ export default async function MembersPage({
             <Panel className="sticky top-20 hidden xl:block">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="font-heading text-xl font-semibold">
-                  {selected.fullName}
+                  <span className="capitalize">{selected.fullName}</span>
                 </h2>
                 <StatusBadge
                   status={memberState(selected, selectedSubs, today)}

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { faRightToBracket } from "@fortawesome/free-solid-svg-icons";
@@ -35,10 +36,19 @@ export default async function LoginPage({
         className="sc-page-enter w-full max-w-sm space-y-5 border border-line rounded-lg bg-surface p-6"
       >
         <div>
+          <Image
+            src="/logo.png"
+            alt=""
+            width={660}
+            height={570}
+            unoptimized
+            priority
+            className="mx-auto mb-3 h-auto w-48"
+          />
           <p className="font-heading text-2xl font-bold text-ink">
             {gymName}
           </p>
-          <div className="mt-1 h-1 w-12 bg-brand" />
+          <div className="sc-stripe mt-1 h-1 w-20 rounded-full" />
           <p className="mt-3 text-sm text-subtle">
             {cloud
               ? "Cloud console — sign in with your gym account."

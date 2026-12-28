@@ -160,7 +160,7 @@ describe("pulling", () => {
   it("delivers a 10:00 edit uploaded at 12:00 to a desk already at 11:00", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-22T10:00:00Z"));
-    const late = await addMember("b", "Written at ten, offline");
+    const late = await addMember("b", "Written At Ten, Offline");
 
     vi.setSystemTime(new Date("2026-12-22T11:00:00Z"));
     await addMember("a", "Written at eleven");
@@ -169,7 +169,7 @@ describe("pulling", () => {
     vi.setSystemTime(new Date("2026-12-22T12:00:00Z"));
     await syncDesk("b");
     await syncDesk("a");
-    expect(member(desks.a.db, late)?.fullName).toBe("Written at ten, offline");
+    expect(member(desks.a.db, late)?.fullName).toBe("Written At Ten, Offline");
   });
 
   it("reads no business tables when there is nothing new", async () => {
@@ -221,11 +221,11 @@ describe("pulling", () => {
 describe("pushing", () => {
   it("a repeated push after a lost reply creates no duplicates", async () => {
     onDesk("a");
-    await m.createPlan({ name: "Lost reply", durationDays: 30, price: "10" });
+    await m.createPlan({ name: "Lost Reply", durationDays: 30, price: "10" });
     const plan = desks.a.db
       .select()
       .from(s.plans)
-      .where(eq(s.plans.name, "Lost reply"))
+      .where(eq(s.plans.name, "Lost Reply"))
       .get()!;
     await m.createMember({ fullName: "Paid once", planId: plan.id });
 
@@ -244,7 +244,7 @@ describe("pushing", () => {
   it("one refused change does not stop the others", async () => {
     onDesk("a");
     await m.createPlan({ name: "Not for desks", durationDays: 30, price: "1" });
-    const id = await addMember("a", "Still sent");
+    const id = await addMember("a", "Still Sent");
     const deskOnly = tokens.signToken({
       kind: "cloud",
       userId: 2,
@@ -253,7 +253,7 @@ describe("pushing", () => {
     });
     await syncDesk("a", deskOnly);
 
-    expect(member(server, id)?.fullName).toBe("Still sent");
+    expect(member(server, id)?.fullName).toBe("Still Sent");
     expect(waiting(desks.a.db)).toBe(0);
     onDesk("a");
     const [rejection] = await sync.listSyncRejections();

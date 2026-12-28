@@ -12,9 +12,9 @@ beforeAll(async () => {
   for (let i = 1; i <= 60; i++) {
     await m.createMember({ fullName: `Member ${String(i).padStart(3, "0")}` });
   }
-  await m.createMember({ fullName: "Zed 100% sure" });
-  await m.createMember({ fullName: "Zed under_score", phone: "+961 70 1" });
-  await m.createMember({ fullName: "Zed back\\slash" });
+  await m.createMember({ fullName: "Zed 100% Sure" });
+  await m.createMember({ fullName: "Zed Under_score", phone: "+961 70 1" });
+  await m.createMember({ fullName: "Zed Back\\slash" });
 });
 afterAll(() => ctx.cleanup());
 
@@ -23,14 +23,14 @@ const names = async (search: string) =>
 
 describe("member search", () => {
   it("treats %, _ and \\ as plain characters", async () => {
-    expect(await names("%")).toEqual(["Zed 100% sure"]);
-    expect(await names("_")).toEqual(["Zed under_score"]);
-    expect(await names("\\")).toEqual(["Zed back\\slash"]);
+    expect(await names("%")).toEqual(["Zed 100% Sure"]);
+    expect(await names("_")).toEqual(["Zed Under_score"]);
+    expect(await names("\\")).toEqual(["Zed Back\\slash"]);
   });
 
   it("ignores case and matches phone numbers", async () => {
-    expect(await names("zed UNDER")).toEqual(["Zed under_score"]);
-    expect(await names("+961 70")).toEqual(["Zed under_score"]);
+    expect(await names("zed UNDER")).toEqual(["Zed Under_score"]);
+    expect(await names("+961 70")).toEqual(["Zed Under_score"]);
   });
 });
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { faQrcode, faArrowLeft } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
 import { DataTable } from "@/components/data-table";
 import { FaIcon } from "@/components/fa-icon";
 import { MemberForms } from "@/components/members/member-forms";
@@ -29,9 +29,6 @@ import { planOptions } from "@/lib/plan-label";
 import {
   PAGE_SIZE,
   getMemberDetail,
-  getCreditsLeft,
-  getVisits,
-  getUpcomingClasses,
   getSettings,
   getToday,
   listPlans,
@@ -55,14 +52,6 @@ export default async function MemberDetailPage({
   const { member, subscriptions, timeline, timelineCount, balanceCents } =
     detail;
   const actor = await getActor();
-  const credits = await getCreditsLeft(subscriptions);
-  const visits = await getVisits(member.id);
-  const upcoming = await getUpcomingClasses(member.id);
-  const visitTime = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: settings.timezone,
-  });
   const owner = Boolean(actor && isOwnerRole(actor.role));
   const money = {
     currency: settings.currency,
@@ -110,7 +99,7 @@ export default async function MemberDetailPage({
         Members
       </Link>
       <PageHeader
-        title={member.fullName}
+        title={<span className="capitalize">{member.fullName}</span>}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge status={memberState(member, subscriptions, today)} />
@@ -148,16 +137,9 @@ export default async function MemberDetailPage({
               money={money}
               hasValidPlan={hasValidPlan}
               primary={!main}
+              today={today}
             />
             <MemberForms mode="edit" member={member} />
-            <Link
-              href={`/members/${member.id}/card`}
-              prefetch={false}
-              className="sc-pressable inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:border-ink max-sm:min-h-11"
-            >
-              <FaIcon icon={faQrcode} />
-              Member card
-            </Link>
           </div>
         }
       />
@@ -177,16 +159,11 @@ export default async function MemberDetailPage({
                   <li key={s.id} className="rounded-lg border border-line p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="font-medium">{s.planName}</p>
+                        <p className="capitalize font-medium">{s.planName}</p>
                         <p className="text-xs text-subtle tabular-nums">
                           {s.startDate} → {s.endDate} ·{" "}
                           {formatMoney(s.planPriceCents, settings)}
                         </p>
-                        {credits.has(s.id) ? (
-                          <p className="text-xs font-semibold">
-                            Classes left: {credits.get(s.id)}
-                          </p>
-                        ) : null}
                       </div>
                       <StatusBadge status={state} />
                     </div>
@@ -205,46 +182,6 @@ export default async function MemberDetailPage({
                 );
               })}
             </ul>
-          )}
-        </Panel>
-
-        {upcoming.length ? (
-          <Panel title="Upcoming classes">
-            <ul className="divide-y divide-line text-sm">
-              {upcoming.map((c) => (
-                <li key={c.id}>
-                  <Link
-                    href={`/schedule/${c.id}`}
-                    prefetch={false}
-                    className="flex justify-between gap-2 py-2 hover:underline"
-                  >
-                    <span className="font-medium">{c.name}</span>
-                    <span className="tabular-nums">
-                      {visitTime.format(new Date(c.startsAt))}
-                      {c.status === "waitlist" ? " · Waiting" : ""}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-        ) : null}
-
-        <Panel title="Visits">
-          <p className="text-sm font-medium">{visits.thisMonth} this month</p>
-          {visits.recent.length ? (
-            <ul className="mt-2 divide-y divide-line text-sm tabular-nums">
-              {visits.recent.map((v) => (
-                <li key={v.id} className="flex justify-between gap-2 py-1">
-                  <span>{visitTime.format(new Date(v.checkedInAt))}</span>
-                  {v.result === "override" ? (
-                    <span className="text-warning">Let in: {v.reason}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-subtle">No visits yet.</p>
           )}
         </Panel>
 

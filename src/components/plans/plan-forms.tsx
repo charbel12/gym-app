@@ -88,16 +88,6 @@ function PlanFields({
                       />
         </div>
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="classCredits">Class credits (optional)</Label>
-        <Input
-          id="classCredits"
-          name="classCredits"
-          type="number"
-          min={0}
-          defaultValue={plan?.classCredits ?? ""}
-                  />
-      </div>
       {plan ? (
         <p className="text-xs text-subtle">
           Price changes apply to new sales and renewals. Existing subscriptions

@@ -105,10 +105,10 @@ export default async function RenewalsPage({
                       prefetch={false}
                       className="sc-row-link block"
                     >
-                      {row.memberName}
+                      <span className="capitalize">{row.memberName}</span>
                     </Link>
                     <span className="block text-xs text-subtle">
-                      {row.planName}
+                      <span className="capitalize">{row.planName}</span>
                     </span>
                   </span>,
                   <span key="ends">

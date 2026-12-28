@@ -4,20 +4,22 @@
 Spring Club gym admin for memberships, inventory, and revenue.
 
 ## Visual direction
-Compact solid **black / white / yellow**. Black sidebar, off-white canvas, white panels, 6px corners, no gradients or soft marketing cards. Dark mode is out of scope.
+Colors and gradients come from the gym's logo (`public/logo.png`): **gold into bronze, and graphite into black**, on warm white. Graphite sidebar with the logo mark on a white tile, 6px corners, no soft marketing cards. Gradients (`sc-gold`, `sc-stripe`, `sc-graphite`) are for the main action, the active page, the sidebar and thin accents. Dark mode is out of scope.
 
 ## Color roles
 Defined in `src/app/globals.css`; components use the names, never color codes.
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ink` | `#0A0A0A` | Text, sidebar, selected filter |
-| `canvas` | `#FAFAF8` | Page background |
+| `ink` | `#100E0A` | Text, selected filter |
+| `canvas` | `#F8F7F4` | Page background |
 | `surface` | `#FFFFFF` | Panels, tables, inputs |
-| `line` | `#E5E5E5` | Borders |
-| `subtle` | `#5C5C5C` | Secondary text |
-| `brand` | `#F5C400` | **Only** the page's main action and the active page |
-| `brand-tint` | `#FFF8D6` | Selected row |
+| `line` | `#E3E1DC` | Borders |
+| `subtle` | `#5C5B57` | Secondary text |
+| `brand` | `#FBC300` | The page's main action, the active page and accents |
+| `brand-tint` | `#FDF2CC` | Selected row |
+| `bronze` | `#7A5704` | The only gold that may be text on white |
+| `silver` | `#8C8C8C` | Decoration only |
 | `success` / `warning` / `danger` / `neutral` / `info` (+ `-tint`) | | Status, always with a word |
 
 - Text on yellow is ink. Yellow is never a text color on white.
@@ -28,9 +30,9 @@ Defined in `src/app/globals.css`; components use the names, never color codes.
 Syne (600–700) for page titles and large numbers, DM Sans for the rest. `tabular-nums` for money and dates. Smallest text 12px.
 
 ## Layout
-- Sidebar 208px, two groups: Front desk (Dashboard, Members, Sell) and Manage (Plans, Inventory, Revenue, Settings). Bottom: sync, user, sign out.
+- Sidebar 208px, two groups: Front desk (Dashboard, Members, Sell, Classes, Renewals, Cash closing) and Manage (Plans, Inventory, Revenue, Settings). Bottom: sync, user, sign out.
 - Top bar: member search (Ctrl/Cmd+K), USD/LBP, Add menu.
-- Content up to 1400px. Under 768px: bottom bar (Dashboard, Members, Sell, More). Under 640px tables become cards. Touch targets 44px.
+- Content up to 1400px. Under 768px: bottom bar (Dashboard, Members, Sell, Classes, More). Under 640px tables become cards. Touch targets 44px.
 - Spacing steps 4, 8, 12, 16, 24. Use `start`/`end`, not `left`/`right`.
 
 ## Shared pieces (`src/components/`)

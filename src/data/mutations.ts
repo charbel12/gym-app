@@ -40,6 +40,7 @@ import {
   type BookingStatus,
 } from "@/lib/classes";
 import { newCheckInCode } from "@/lib/check-in-code";
+import { capitalizeName } from "@/lib/names";
 import { currentGymId, readSettingsRow } from "./context";
 import { qAll, qGet, qRun } from "./exec";
 import { enqueueOutbox } from "./outbox";
@@ -310,6 +311,7 @@ async function chargeAndPay(
     dueCents: number;
     tender: Tender;
     note: string;
+    at?: string;
   },
 ) {
   const { memberId, subscriptionId, note } = input;
@@ -324,7 +326,7 @@ async function chargeAndPay(
         subscriptionId,
         amountCents: input.dueCents,
         note,
-        chargedAt: ts,
+        chargedAt: input.at ?? ts,
         createdAt: ts,
         updatedAt: ts,
       })
@@ -337,6 +339,7 @@ async function chargeAndPay(
       memberId,
       subscriptionId,
       note,
+      paidAt: input.at,
       ...input.tender,
     });
   }
@@ -364,13 +367,14 @@ async function balanceOf(db: AppDb, memberId: number) {
   );
 }
 
-/** Start a plan today, charging its price. */
+/** Start a plan, charging its price. `at` dates the money in the past. */
 async function startSubscription(
   db: AppDb,
   memberId: number,
   plan: typeof plans.$inferSelect,
   tender: Tender,
   startDate: string,
+  at?: string,
 ) {
   const gymId = currentGymId();
   const ts = nowIso();
@@ -397,6 +401,7 @@ async function startSubscription(
     dueCents: plan.priceCents,
     tender,
     note: `${plan.name} · new`,
+    at,
   });
 }
 
@@ -411,6 +416,7 @@ async function addPayment(
     tenderedCurrency: "USD" | "LBP";
     tenderedAmount: number;
     usdToLbpRate: number;
+    paidAt?: string;
   },
 ) {
   const ts = nowIso();
@@ -420,7 +426,7 @@ async function addPayment(
       id: newRowId(),
       gymId: currentGymId(),
       ...input,
-      paidAt: ts,
+      paidAt: input.paidAt ?? ts,
       createdAt: ts,
       updatedAt: ts,
     })
@@ -429,18 +435,36 @@ async function addPayment(
   await afterWrite(db, "payments", payment);
 }
 
+/** A plan starts today unless an earlier date is given. */
+async function readStart(chosen?: string) {
+  const now = await today();
+  const startDate = chosen || now;
+  if (!isDate(startDate) || startDate > now) {
+    throw new UserError("Start date must be today or earlier");
+  }
+  const { timezone } = await getSettings();
+  // Midday, so that the record falls on that date wherever it is read.
+  const joinedAt =
+    startDate < now ? gymInstant(startDate, "12:00", timezone) : undefined;
+  return { startDate, joinedAt };
+}
+
 export async function createMember(input: {
   fullName: string;
   email?: string;
   phone?: string;
   notes?: string;
   planId?: number;
+  /** For someone who joined before today. */
+  startDate?: string;
+  /** They paid on the start date, so today's takings do not include it. */
+  paidOnStart?: boolean;
 } & PaymentInput, actor: AuditActor = LOCAL_ACTOR) {
-  const fullName = input.fullName.trim();
+  const fullName = capitalizeName(input.fullName.trim());
   if (!fullName) return { error: "Name is required" };
-  const startDate = await today();
 
   return mutate(async (db) => {
+    const { startDate, joinedAt } = await readStart(input.startDate);
     // Check everything before the first write.
     const plan = input.planId ? await requirePlan(db, input.planId) : null;
     if (plan && !plan.active) {
@@ -460,16 +484,23 @@ export async function createMember(input: {
         phone: input.phone || null,
         notes: input.notes || null,
         status: "active",
-        createdAt: ts,
+        createdAt: joinedAt ?? ts,
         updatedAt: ts,
       })
       .returning()
       .get();
     await afterWrite(db, "members", member);
     if (plan && tender) {
-      await startSubscription(db, member.id, plan, tender, startDate);
+      await startSubscription(
+        db,
+        member.id,
+        plan,
+        tender,
+        startDate,
+        input.paidOnStart ? joinedAt : undefined,
+      );
     }
-    await audit(db, actor, "member.create", "members", member.id, `Added ${fullName}${plan && tender ? ` on ${plan.name}, paid ${formatMoney(tender.amountCents)}` : ""}`);
+    await audit(db, actor, "member.create", "members", member.id, `Added ${fullName}${plan && tender ? ` on ${plan.name} from ${startDate}, paid ${formatMoney(tender.amountCents)}` : ""}`);
     return { ok: true as const, memberId: member.id };
   });
 }
@@ -482,7 +513,7 @@ export async function updateMember(input: {
   notes?: string;
   status?: string;
 }, actor: AuditActor = LOCAL_ACTOR) {
-  const fullName = input.fullName.trim();
+  const fullName = capitalizeName(input.fullName.trim());
   if (!input.id || !fullName) return { error: "Invalid member" };
   return mutate(async (db) => {
     await requireMember(db, input.id);
@@ -515,7 +546,7 @@ type PlanInput = {
 };
 
 async function planValues(input: PlanInput) {
-  const name = input.name.trim();
+  const name = capitalizeName(input.name.trim());
   if (!name) throw new UserError("Name and duration required");
   return {
     name,
@@ -590,16 +621,28 @@ export async function togglePlan(
 }
 
 export async function assignSubscription(
-  input: { memberId: number; planId: number } & PaymentInput,
+  input: {
+    memberId: number;
+    planId: number;
+    startDate?: string;
+    paidOnStart?: boolean;
+  } & PaymentInput,
   actor: AuditActor = LOCAL_ACTOR,
 ) {
-  const startDate = await today();
   return mutate(async (db) => {
+    const { startDate, joinedAt } = await readStart(input.startDate);
     const member = await requireMember(db, input.memberId);
     const plan = await requirePlan(db, input.planId);
     const tender = await readTender(input, plan.priceCents);
-    await startSubscription(db, input.memberId, plan, tender, startDate);
-    await audit(db, actor, "subscription.assign", "members", member.id, `Assigned ${plan.name} to ${member.fullName}, paid ${formatMoney(tender.amountCents)}`);
+    await startSubscription(
+      db,
+      input.memberId,
+      plan,
+      tender,
+      startDate,
+      input.paidOnStart ? joinedAt : undefined,
+    );
+    await audit(db, actor, "subscription.assign", "members", member.id, `Assigned ${plan.name} to ${member.fullName} from ${startDate}, paid ${formatMoney(tender.amountCents)}`);
     return { ok: true as const };
   });
 }
@@ -766,7 +809,7 @@ export async function createProduct(input: {
   lowStockThreshold?: number;
   cost?: string;
 }, actor: AuditActor = LOCAL_ACTOR) {
-  const name = input.name.trim();
+  const name = capitalizeName(input.name.trim());
   const sku = input.sku.trim();
   if (!name || !sku) return { error: "Name and SKU required" };
   return mutate(async (db) => {
@@ -1785,7 +1828,7 @@ export async function saveCoach(
 ) {
   return mutate(async (db) => {
     ownerOnly(actor);
-    const name = input.name.trim().slice(0, 100);
+    const name = capitalizeName(input.name.trim()).slice(0, 100);
     if (!name) throw new UserError("Enter a name");
     const ts = nowIso();
     const values = {
@@ -1827,7 +1870,7 @@ export async function saveClassType(
 ) {
   return mutate(async (db) => {
     ownerOnly(actor);
-    const name = input.name.trim().slice(0, 100);
+    const name = capitalizeName(input.name.trim()).slice(0, 100);
     if (!name) throw new UserError("Enter a name");
     const ts = nowIso();
     const values = {

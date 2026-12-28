@@ -102,7 +102,7 @@ export function PosClient({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+    <div className="grid gap-4 lg:grid-cols-[1fr_22rem] [&_button:enabled]:cursor-pointer [&_select]:cursor-pointer">
       <div className="min-w-0 space-y-3">
         <Input
           type="search"
@@ -126,7 +126,7 @@ export function PosClient({
                   onClick={() => setQuantity(p, (cart[p.id] ?? 0) + 1)}
                   className="sc-pressable flex min-h-24 flex-col justify-between gap-2 rounded-lg border border-line bg-surface p-3 text-start hover:border-ink disabled:cursor-not-allowed disabled:bg-neutral-tint disabled:text-neutral disabled:hover:border-line"
                 >
-                  <span className="font-medium">{p.name}</span>
+                  <span className="capitalize font-medium">{p.name}</span>
                   <span className="flex w-full flex-wrap items-end justify-between gap-1">
                     <span className="font-semibold tabular-nums">
                       {formatMoney(p.priceCents, money)}
@@ -158,7 +158,7 @@ export function PosClient({
             {lines.map(({ product, quantity, lineTotal }) => (
               <li key={product.id} className="space-y-2 py-2 text-sm">
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium">{product.name}</span>
+                  <span className="capitalize font-medium">{product.name}</span>
                   <span className="tabular-nums">
                     {formatMoney(lineTotal, money)}
                   </span>

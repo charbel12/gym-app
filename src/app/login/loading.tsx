@@ -7,7 +7,7 @@ export default function Loading() {
         aria-label="Loading"
       >
         <div className="sc-skel h-8 w-36" />
-        <div className="h-1 w-12 bg-brand" />
+        <div className="sc-stripe h-1 w-20 rounded-full" />
         <div className="sc-skel h-4 w-52" />
         <div className="sc-skel h-10 w-full" />
         <div className="sc-skel h-10 w-full" />

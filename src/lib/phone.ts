@@ -22,5 +22,9 @@ export function toWhatsAppNumber(
       digits = countryCode + digits;
     }
   }
+  // "+961 03 …": the leading 0 is only dialled inside the country.
+  if (digits.startsWith(`${countryCode}0`)) {
+    digits = countryCode + digits.slice(countryCode.length + 1);
+  }
   return digits.length >= 10 && digits.length <= 15 ? digits : null;
 }

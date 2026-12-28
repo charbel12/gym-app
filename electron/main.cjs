@@ -134,21 +134,11 @@ function startLocalServer() {
   const dataDir = getDataDir();
   applyCloudEnvFile();
   const { command, electronAsNode } = resolveNodeRunner();
-  // Packaged builds rename node_modules → nodejs_modules (electron-builder quirk).
-  const modulePath = [
-    path.join(standaloneDir, "nodejs_modules"),
-    path.join(standaloneDir, "node_modules"),
-    process.env.NODE_PATH,
-  ]
-    .filter(Boolean)
-    .join(path.delimiter);
-
   const env = {
     ...process.env,
     NODE_ENV: "production",
     PORT: String(PORT),
     HOSTNAME: HOST,
-    NODE_PATH: modulePath,
     SPRING_CLUB_DATA_DIR: dataDir,
     SPRING_CLUB_DESKTOP: "1",
   };

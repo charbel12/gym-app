@@ -75,13 +75,6 @@
     ],
     "extraResources": [
       {
-        "from": "desktop-bundle",
-        "to": "standalone",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
         "from": "desktop-runtime/win-x64/node.exe",
         "to": "runtime/node.exe"
       }
@@ -110,6 +103,7 @@
       ],
       "category": "Office"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "afterPack": "scripts/after-pack.cjs"
   }
 }

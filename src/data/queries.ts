@@ -8,7 +8,6 @@ import {
   classSessions,
   classTypes,
   coaches,
-  checkIns,
   dayClosings,
   auditLog,
   charges,
@@ -677,6 +676,91 @@ export async function getDashboard() {
   };
 }
 
+/** The dashboard's second half: who is new, what sells and who owes. */
+export async function getDashboardInsights() {
+  const db = await getOperationalDb();
+  const gymId = currentGymId();
+  const { timezone } = await getSettings();
+  const today = gymToday(timezone);
+  const monthStart = gymDayRange(`${today.slice(0, 7)}-01`, timezone).start;
+
+  const joined = await qGet(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(members)
+      .where(and(eq(members.gymId, gymId), gte(members.createdAt, monthStart))),
+  );
+  const newest = await qAll(
+    db
+      .select({
+        id: members.id,
+        name: members.fullName,
+        createdAt: members.createdAt,
+      })
+      .from(members)
+      .where(eq(members.gymId, gymId))
+      .orderBy(desc(members.createdAt), desc(members.id))
+      .limit(5),
+  );
+  const byPlan = await qAll(
+    db
+      .select({
+        id: plans.id,
+        name: plans.name,
+        members: sql<number>`count(distinct ${subscriptions.memberId})`,
+      })
+      .from(subscriptions)
+      .innerJoin(plans, eq(subscriptions.planId, plans.id))
+      .where(
+        and(
+          eq(subscriptions.gymId, gymId),
+          stateCondition("active", today),
+        ),
+      )
+      .groupBy(plans.id)
+      .orderBy(desc(sql`count(distinct ${subscriptions.memberId})`)),
+  );
+  const topProducts = await qAll(
+    db
+      .select({
+        id: products.id,
+        name: products.name,
+        units: sql<number>`sum(${saleItems.quantity})`,
+        cents: sql<number>`sum(${saleItems.lineTotalCents})`,
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(saleItems.saleId, sales.id))
+      .innerJoin(products, eq(saleItems.productId, products.id))
+      .where(and(eq(sales.gymId, gymId), gte(sales.soldAt, monthStart)))
+      .groupBy(products.id)
+      .orderBy(desc(sql`sum(${saleItems.quantity})`))
+      .limit(5),
+  );
+  const owing = await qAll(
+    db
+      .select({
+        id: members.id,
+        name: members.fullName,
+        cents: sql<number>`owed.balance`,
+      })
+      .from(members)
+      .innerJoin(
+        sql`(select member_id, sum(cents) as balance from (
+          select member_id, amount_cents as cents from charges where gym_id = ${gymId}
+          union all
+          select member_id, -amount_cents from payments where gym_id = ${gymId}
+          union all
+          select member_id, amount_cents from refunds where gym_id = ${gymId} and member_id is not null
+        ) group by member_id having sum(cents) > 0) as owed`,
+        sql`owed.member_id = ${members.id}`,
+      )
+      .orderBy(desc(sql`owed.balance`))
+      .limit(5),
+  );
+
+  return { joinedThisMonth: joined?.n ?? 0, newest, byPlan, topProducts, owing };
+}
+
 type LedgerRow = {
   kind: "p" | "s" | "r";
   id: number;
@@ -973,6 +1057,23 @@ function renewalCondition(tab: RenewalTab, today: string) {
   );
 }
 
+/** When a WhatsApp reminder was last opened, per subscription. */
+export async function getLastReminders(subscriptionIds: number[]) {
+  if (!subscriptionIds.length) return new Map<number, string>();
+  const db = await getOperationalDb();
+  const last = await qAll(
+    db
+      .select({
+        subscriptionId: reminders.subscriptionId,
+        at: sql<string>`max(${reminders.createdAt})`,
+      })
+      .from(reminders)
+      .where(inArray(reminders.subscriptionId, subscriptionIds))
+      .groupBy(reminders.subscriptionId),
+  );
+  return new Map(last.map((r) => [r.subscriptionId, r.at]));
+}
+
 export async function listRenewals(tab: RenewalTab, pageRaw?: string) {
   const db = await getOperationalDb();
   const today = await getToday();
@@ -1014,24 +1115,7 @@ export async function listRenewals(tab: RenewalTab, pageRaw?: string) {
       .limit(RENEWALS_PAGE_SIZE)
       .offset((page - 1) * RENEWALS_PAGE_SIZE),
   );
-  const last = rows.length
-    ? await qAll(
-        db
-          .select({
-            subscriptionId: reminders.subscriptionId,
-            at: sql<string>`max(${reminders.createdAt})`,
-          })
-          .from(reminders)
-          .where(
-            inArray(
-              reminders.subscriptionId,
-              rows.map((r) => r.id),
-            ),
-          )
-          .groupBy(reminders.subscriptionId),
-      )
-    : [];
-  const reminded = new Map(last.map((r) => [r.subscriptionId, r.at]));
+  const reminded = await getLastReminders(rows.map((r) => r.id));
   return {
     rows: rows.map((r) => ({ ...r, remindedAt: reminded.get(r.id) ?? null })),
     total,
@@ -1305,71 +1389,6 @@ export async function getReceipt(type: "sale" | "payment", id: number) {
     method: sale.method,
     currency: sale.tenderedCurrency,
     rate: sale.usdToLbpRate,
-  };
-}
-
-export async function getVisits(memberId: number) {
-  const db = await getOperationalDb();
-  const { timezone } = await getSettings();
-  const month = `${(await getToday()).slice(0, 7)}-01`;
-  const mine = eq(checkIns.memberId, memberId);
-  const count = await qGet(
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(checkIns)
-      .where(
-        and(mine, gte(checkIns.checkedInAt, gymDayRange(month, timezone).start)),
-      ),
-  );
-  const recent = await qAll(
-    db
-      .select()
-      .from(checkIns)
-      .where(mine)
-      .orderBy(desc(checkIns.checkedInAt))
-      .limit(8),
-  );
-  return { thisMonth: count?.n ?? 0, recent };
-}
-
-/** Today's count and the busiest hours of the gym's last 30 days. */
-export async function getCheckInStats() {
-  const db = await getOperationalDb();
-  const { timezone } = await getSettings();
-  const today = await getToday();
-  const since = (day: string) =>
-    and(
-      eq(checkIns.gymId, currentGymId()),
-      gte(checkIns.checkedInAt, gymDayRange(day, timezone).start),
-    );
-  // Counted by UTC quarter hour, so that only a few hundred times need turning
-  // into local hours, including zones offset by 30 or 45 minutes.
-  const slot = sql<string>`substr(${checkIns.checkedInAt}, 1, 14) || printf('%02d', (cast(substr(${checkIns.checkedInAt}, 15, 2) as integer) / 15) * 15)`;
-  const rows = await qAll(
-    db
-      .select({ slot, n: sql<number>`count(*)` })
-      .from(checkIns)
-      .where(since(addDays(today, -29)))
-      .groupBy(slot),
-  );
-  const todays = await qGet(
-    db.select({ n: sql<number>`count(*)` }).from(checkIns).where(since(today)),
-  );
-  const hour = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    timeZone: timezone,
-  });
-  const byHour = new Map<string, number>();
-  for (const row of rows) {
-    const key = hour.format(new Date(`${row.slot}:00Z`));
-    byHour.set(key, (byHour.get(key) ?? 0) + row.n);
-  }
-  return {
-    today: todays?.n ?? 0,
-    busiest: [...byHour]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .sort((a, b) => a[0].localeCompare(b[0])),
   };
 }
 

@@ -55,7 +55,6 @@ export default async function PlansPage({
               { header: "Plan" },
               { header: "Duration" },
               { header: "Price", end: true },
-              { header: "Credits" },
               { header: "Status" },
               { header: "", end: true },
             ]}
@@ -63,14 +62,13 @@ export default async function PlansPage({
               key: p.id,
               cells: [
                 <span key="name">
-                  <span className="block font-medium">{p.name}</span>
+                  <span className="capitalize block font-medium">{p.name}</span>
                   <span className="block text-xs text-subtle">
                     {p.description}
                   </span>
                 </span>,
                 `${p.durationDays} days`,
                 <MoneyText key="price" cents={p.priceCents} money={settings} />,
-                p.classCredits ?? "—",
                 <StatusBadge
                   key="status"
                   status={p.active ? "active" : "inactive"}
@@ -128,9 +126,9 @@ export default async function PlansPage({
                   prefetch={false}
                   className="sc-row-link"
                 >
-                  {s.memberName}
+                  <span className="capitalize">{s.memberName}</span>
                 </Link>,
-                s.planName,
+                <span key="name" className="capitalize">{s.planName}</span>,
                 s.startDate,
                 s.endDate,
                 <StatusBadge key="status" status={s.status} />,

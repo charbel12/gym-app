@@ -26,19 +26,10 @@ import {
   takeAttempt,
 } from "@/lib/rate-limit";
 import { getSetupKind } from "@/lib/setup";
+import { DEFAULT_COUNTRY_CODE } from "@/lib/reminder";
 import { cloudServerUrl, getAppMode } from "@/data/context";
 import {
-  addExpense,
   adjustStock,
-  bookClass,
-  cancelClass,
-  confirmWaiting,
-  saveClassType,
-  saveCoach,
-  scheduleClass,
-  updateBooking,
-  checkIn,
-  replaceCheckInCode,
   noteActivity,
   closeDay,
   exchangeCash,
@@ -46,7 +37,6 @@ import {
   refundPayment,
   refundSale,
   setProductCost,
-  voidExpense,
   assignSubscription,
   changeCloudPassword,
   changeLocalPassword,
@@ -244,6 +234,12 @@ export async function setUsdToLbpRateAction(formData: FormData) {
   return { ok: true };
 }
 
+/** The form starts the field with the country code; that alone is no number. */
+function phoneField(formData: FormData) {
+  const phone = String(formData.get("phone") || "").trim();
+  return phone === `+${DEFAULT_COUNTRY_CODE}` ? undefined : phone || undefined;
+}
+
 export async function createMemberAction(formData: FormData) {
   const actor = await requireActor();
   if ("error" in actor) return actor;
@@ -251,9 +247,11 @@ export async function createMemberAction(formData: FormData) {
   const result = await createMember({
     fullName: String(formData.get("fullName") || ""),
     email: String(formData.get("email") || "") || undefined,
-    phone: String(formData.get("phone") || "") || undefined,
+    phone: phoneField(formData),
     notes: String(formData.get("notes") || "") || undefined,
     planId: planIdRaw ? Number(planIdRaw) : 0,
+    startDate: String(formData.get("startDate") || "") || undefined,
+    paidOnStart: formData.get("paidOn") === "start",
     ...paymentFields(formData),
   }, who(actor));
   if ("error" in result && result.error) return result;
@@ -268,7 +266,7 @@ export async function updateMemberAction(formData: FormData) {
     id: Number(formData.get("id")),
     fullName: String(formData.get("fullName") || ""),
     email: String(formData.get("email") || "") || undefined,
-    phone: String(formData.get("phone") || "") || undefined,
+    phone: phoneField(formData),
     notes: String(formData.get("notes") || "") || undefined,
     status: String(formData.get("status") || "active"),
   }, who(actor));
@@ -324,6 +322,8 @@ export async function assignSubscriptionAction(formData: FormData) {
   const result = await assignSubscription({
     memberId: Number(formData.get("memberId")),
     planId: Number(formData.get("planId")),
+    startDate: String(formData.get("startDate") || "") || undefined,
+    paidOnStart: formData.get("paidOn") === "start",
     ...paymentFields(formData),
   }, who(actor));
   if ("error" in result && result.error) return result;
@@ -554,32 +554,6 @@ export async function refundPaymentAction(formData: FormData) {
   return result;
 }
 
-export async function addExpenseAction(formData: FormData) {
-  const actor = await requireActor();
-  if ("error" in actor) return actor;
-  const result = await addExpense(
-    {
-      category: String(formData.get("category") || ""),
-      description: String(formData.get("description") || ""),
-      ...paymentFields(formData),
-      amountPaid: String(formData.get("amountPaid") || ""),
-    },
-    who(actor),
-  );
-  if ("error" in result && result.error) return result;
-  await afterMutation();
-  return result;
-}
-
-export async function voidExpenseAction(formData: FormData) {
-  const actor = await requireOwner();
-  if ("error" in actor) return actor;
-  const result = await voidExpense(Number(formData.get("id")), who(actor));
-  if ("error" in result && result.error) return result;
-  await afterMutation();
-  return result;
-}
-
 export async function setProductCostAction(formData: FormData) {
   const actor = await requireOwner();
   if ("error" in actor) return actor;
@@ -695,129 +669,3 @@ export async function confirmRestoreAction(formData: FormData) {
   return { ok: true };
 }
 
-export async function checkInAction(formData: FormData) {
-  const actor = await requireActor();
-  if ("error" in actor) return actor;
-  const result = await checkIn(
-    {
-      value: String(formData.get("value") || ""),
-      memberId: Number(formData.get("memberId")) || undefined,
-      reason: String(formData.get("reason") || ""),
-    },
-    who(actor),
-  );
-  if ("result" in result) await afterMutation();
-  return result;
-}
-
-export async function replaceCodeAction(formData: FormData) {
-  const actor = await requireActor();
-  if ("error" in actor) return actor;
-  const result = await replaceCheckInCode(
-    Number(formData.get("memberId")),
-    who(actor),
-  );
-  if ("error" in result && result.error) return result;
-  await afterMutation();
-  return result;
-}
-
-/** Run a class change for whoever is signed in; the data layer checks the role. */
-async function classAction<Result extends object>(
-  work: (actor: ReturnType<typeof who>) => Promise<Result>,
-) {
-  const actor = await requireActor();
-  if ("error" in actor) return actor;
-  const result = await work(who(actor));
-  if ("error" in result && result.error) return result;
-  await afterMutation();
-  return result;
-}
-
-const text = (formData: FormData, name: string) =>
-  String(formData.get(name) || "");
-const id = (formData: FormData, name: string) =>
-  Number(formData.get(name)) || 0;
-
-export async function saveCoachAction(formData: FormData) {
-  return classAction((actor) =>
-    saveCoach(
-      {
-        id: id(formData, "id") || undefined,
-        name: text(formData, "name"),
-        phone: text(formData, "phone"),
-        active: formData.get("active") !== null,
-      },
-      actor,
-    ),
-  );
-}
-
-export async function saveClassTypeAction(formData: FormData) {
-  return classAction((actor) =>
-    saveClassType(
-      {
-        id: id(formData, "id") || undefined,
-        name: text(formData, "name"),
-        durationMinutes: formData.get("durationMinutes"),
-        capacity: formData.get("capacity"),
-        color: text(formData, "color"),
-        active: formData.get("active") !== null,
-      },
-      actor,
-    ),
-  );
-}
-
-export async function scheduleClassAction(formData: FormData) {
-  return classAction((actor) =>
-    scheduleClass(
-      {
-        classTypeId: id(formData, "classTypeId"),
-        coachId: id(formData, "coachId") || undefined,
-        date: text(formData, "date"),
-        time: text(formData, "time"),
-        weeks: formData.get("weeks") || 1,
-      },
-      actor,
-    ),
-  );
-}
-
-export async function cancelClassAction(formData: FormData) {
-  return classAction((actor) => cancelClass(id(formData, "sessionId"), actor));
-}
-
-export async function bookClassAction(formData: FormData) {
-  return classAction((actor) =>
-    bookClass(
-      {
-        sessionId: id(formData, "sessionId"),
-        memberId: id(formData, "memberId"),
-        reason: text(formData, "reason"),
-      },
-      actor,
-    ),
-  );
-}
-
-export async function confirmWaitingAction(formData: FormData) {
-  return classAction((actor) =>
-    confirmWaiting(
-      { bookingId: id(formData, "bookingId"), reason: text(formData, "reason") },
-      actor,
-    ),
-  );
-}
-
-export async function updateBookingAction(formData: FormData) {
-  return classAction((actor) =>
-    updateBooking(
-      {
-        bookingId: id(formData, "bookingId"),
-        status: text(formData, "status"),
-      },
-      actor,
-    ),
-  );
-}

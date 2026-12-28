@@ -134,7 +134,7 @@ export function TopSearch() {
                   i === active && "bg-brand-tint",
                 )}
               >
-                <span className="truncate font-medium">{row.name}</span>
+                <span className="capitalize truncate font-medium">{row.name}</span>
                 <span className="shrink-0 text-xs text-subtle tabular-nums">
                   {row.phone}
                 </span>

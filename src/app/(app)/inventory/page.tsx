@@ -153,7 +153,7 @@ export default async function InventoryPage({
               key: p.id,
               cells: [
                 <span key="name" className="font-medium">
-                  {p.name}
+                  <span className="capitalize">{p.name}</span>
                 </span>,
                 p.sku,
                 <span key="price" className="inline-flex items-center justify-end gap-2">

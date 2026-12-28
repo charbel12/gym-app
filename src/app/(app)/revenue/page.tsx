@@ -54,7 +54,7 @@ export default async function RevenuePage({
     <div>
       <PageHeader
         title="Revenue"
-        description="Money in, money given back and money spent"
+        description="Money in and money given back"
         action={
           owner ? (
             <div className="flex flex-wrap gap-2">
@@ -132,15 +132,17 @@ export default async function RevenuePage({
           label="Refunds"
           value={formatMoney(revenue.refundTotal, settings)}
         />
-        <StatCard
-          label="Expenses"
-          value={formatMoney(revenue.expenseTotal, settings)}
-          href={`/expenses?from=${from}&to=${to}`}
-        />
+        {/* Only older records: expenses can no longer be added. */}
+        {revenue.expenseTotal ? (
+          <StatCard
+            label="Expenses"
+            value={formatMoney(revenue.expenseTotal, settings)}
+          />
+        ) : null}
         <StatCard
           label="Net"
           value={formatMoney(revenue.net, settings)}
-          hint="Income less refunds and expenses"
+          hint={revenue.expenseTotal ? "Income less refunds and expenses" : "Income less refunds"}
         />
       </div>
       <p className="mb-4 text-sm text-subtle">

@@ -46,7 +46,7 @@ export function MobileNav({
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={cn(tab, active && "bg-brand text-ink")}
+            className={cn(tab, active && "sc-gold bg-brand text-ink")}
           >
             <FaIcon icon={icon} className="size-4" />
             {label}
@@ -55,7 +55,7 @@ export function MobileNav({
       })}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger
-          className={cn(tab, inMore && "bg-brand text-ink")}
+          className={cn(tab, inMore && "sc-gold bg-brand text-ink")}
         >
           <FaIcon icon={faEllipsis} className="size-4" />
           More

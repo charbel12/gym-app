@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { faRightToBracket } from "@fortawesome/free-solid-svg-icons";
@@ -27,6 +28,15 @@ export default async function SetupPage({
         className="sc-page-enter w-full max-w-sm space-y-4 border border-line rounded-lg bg-surface p-6"
       >
         <div>
+          <Image
+            src="/logo.png"
+            alt=""
+            width={660}
+            height={570}
+            unoptimized
+            priority
+            className="mx-auto mb-3 h-auto w-48"
+          />
           <h1 className="font-heading text-2xl font-bold text-ink">
             Choose a password
           </h1>

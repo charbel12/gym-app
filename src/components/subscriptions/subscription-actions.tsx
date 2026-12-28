@@ -23,6 +23,7 @@ import {
   NativeSelect,
 } from "@/components/form-fields";
 import { PaymentFields } from "@/components/payment-fields";
+import { StartDateFields } from "@/components/start-date-fields";
 import { Spinner } from "@/components/spinner";
 import { useAction } from "@/components/use-action";
 import { Button } from "@/components/ui/button";
@@ -127,12 +128,14 @@ export function AssignPlanDialog({
   money,
   hasValidPlan,
   primary,
+  today,
 }: {
   memberId: number;
   plans: { id: number; label: string; priceCents: number }[];
   money: MoneySettings;
   hasValidPlan: boolean;
   primary?: boolean;
+  today: string;
 }) {
   const [planId, setPlanId] = useState(plans[0]?.id);
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
@@ -175,6 +178,7 @@ export function AssignPlanDialog({
           ))}
         </NativeSelect>
       </div>
+      <StartDateFields today={today} />
       {plan ? (
         <PaymentFields
           key={plan.id}

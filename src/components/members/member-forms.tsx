@@ -14,10 +14,12 @@ import {
   NativeSelect,
 } from "@/components/form-fields";
 import { PaymentFields } from "@/components/payment-fields";
+import { StartDateFields } from "@/components/start-date-fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { MoneySettings } from "@/lib/money";
+import { DEFAULT_COUNTRY_CODE } from "@/lib/reminder";
 
 type Member = {
   id: number;
@@ -34,12 +36,15 @@ export function MemberForms({
   plans = [],
   money,
   defaultOpen,
+  today,
 }: {
   mode: "create" | "edit";
   member?: Member;
   plans?: { id: number; label: string; priceCents: number }[];
   money?: MoneySettings;
   defaultOpen?: boolean;
+  /** The gym's date, needed to create a member. */
+  today?: string;
 }) {
   const create = mode === "create";
   const [planId, setPlanId] = useState(plans[0]?.id);
@@ -86,8 +91,7 @@ export function MemberForms({
           id="phone"
           name="phone"
           type="tel"
-          defaultValue={member?.phone ?? ""}
-          placeholder="+961…"
+          defaultValue={member?.phone || `+${DEFAULT_COUNTRY_CODE} `}
         />
       </div>
       {create ? (
@@ -112,6 +116,7 @@ export function MemberForms({
               )}
             </NativeSelect>
           </div>
+          {today ? <StartDateFields today={today} /> : null}
           {plan && money ? (
             <PaymentFields
               key={plan.id}

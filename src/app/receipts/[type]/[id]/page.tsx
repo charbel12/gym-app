@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PrintButton } from "@/components/closing/print-button";
@@ -48,6 +49,15 @@ export default async function ReceiptPage({
       <div
         className={`mx-auto bg-surface p-3 text-sm text-ink print:p-0 ${a4 ? "max-w-md" : "max-w-[72mm]"}`}
       >
+        <Image
+          src="/logo-mark.png"
+          alt=""
+          width={436}
+          height={246}
+          unoptimized
+          priority
+          className="mx-auto mb-1 h-auto w-32"
+        />
         <h1 className="text-center font-heading text-lg font-bold">
           {settings.gymName}
         </h1>

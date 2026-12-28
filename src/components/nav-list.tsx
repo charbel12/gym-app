@@ -27,7 +27,7 @@ export function NavList({ onNavigate }: { onNavigate?: () => void }) {
                 className={cn(
                   "sc-pressable flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium max-sm:min-h-11",
                   active
-                    ? "bg-brand text-ink"
+                    ? "sc-gold bg-brand text-ink"
                     : "text-side-text hover:bg-side-raised hover:text-surface",
                 )}
               >

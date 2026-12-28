@@ -34,6 +34,48 @@ describe("members and subscriptions", () => {
     expect(detail!.balanceCents).toBe(0);
   });
 
+  it("a backdated member keeps their start date and stays out of today's money", async () => {
+    const plan = await makePlan("Backdated");
+    const created = await m.createMember({
+      fullName: "Rita",
+      planId: plan.id,
+      startDate: "2020-01-10",
+      paidOnStart: true,
+    });
+    const detail = (await q.getMemberDetail(
+      "memberId" in created ? created.memberId : 0,
+    ))!;
+    expect(detail.subscriptions[0].startDate).toBe("2020-01-10");
+    expect(detail.subscriptions[0].endDate).toBe("2020-02-09");
+    const paid = detail.timeline.find((e) => e.kind === "payment")!;
+    expect(paid.at.slice(0, 10)).toBe("2020-01-10");
+    expect(detail.balanceCents).toBe(0);
+  });
+
+  it("assigns a plan from an earlier date", async () => {
+    const plan = await makePlan("Earlier");
+    const created = await m.createMember({ fullName: "Nour" });
+    const memberId = "memberId" in created ? created.memberId : 0;
+    await m.assignSubscription({
+      memberId,
+      planId: plan.id,
+      startDate: "2020-03-01",
+      paidOnStart: true,
+    });
+    const detail = (await q.getMemberDetail(memberId!))!;
+    expect(detail.subscriptions[0].startDate).toBe("2020-03-01");
+    const paid = detail.timeline.find((e) => e.kind === "payment")!;
+    expect(paid.at.slice(0, 10)).toBe("2020-03-01");
+  });
+
+  it("refuses a start date in the future", async () => {
+    const result = await m.createMember({
+      fullName: "Sam",
+      startDate: "2999-01-01",
+    });
+    expect("error" in result).toBe(true);
+  });
+
   it("renewing early extends from the current end date", async () => {
     const plan = await makePlan("Renewable");
     const created = await m.createMember({ fullName: "Omar", planId: plan.id });

@@ -264,9 +264,7 @@ try {
     "/revenue",
     "/inventory",
     "/sell",
-    "/check-in",
-    "/schedule",
-    "/expenses",
+    
     "/closing",
     "/settings",
   ];
