@@ -29,7 +29,7 @@ For the gym's PC:
 - A busy gym adds about 30 MB of data a year. With backups that is about 0.6 GB after one year and 6 GB after ten.
 - Installing for the current user needs no administrator rights.
 - Windows 7 and 8, 32-bit Windows, macOS and Linux are not supported.
-- Optional: a printer set up in Windows for receipts, and a USB code scanner for check-in (not yet tried with real hardware).
+- Optional: a printer set up in Windows for receipts.
 
 Speed and memory were measured on a fast desktop (i5-14400F, 32 GB). The minimum column is an estimate that has not been tried on such a PC.
 
@@ -211,7 +211,7 @@ Open [http://127.0.0.1:43127](http://127.0.0.1:43127).
 - CSV export (members, payments, sales, stock, ledger) for owners, and printable receipts for sales and payments
 - Renewals: expiring and lapsed members, with a prepared WhatsApp message you send yourself (template in Settings)
 - Plans: catalog with create / edit / deactivate
-- Inventory: low stock first, quick + / − with a reason
+- Inventory: low stock first, quick + / − with a reason. Receiving stock can record what was paid: it becomes a stock expense, and cash comes out of that day's drawer. The owner can void a wrong one on Cash closing, and can edit a product's name, SKU, price, cost and low-stock level
 - Sell (POS): product grid with search, cart, cash / card / transfer, total in USD and LBP
 - Revenue: period presets, comparison with the previous period, date-range ledger
 - Settings: gym, money, users, cloud and sync

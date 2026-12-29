@@ -170,3 +170,69 @@ describe("closing a day", () => {
     expect(rows).toEqual([row]);
   });
 });
+
+describe("stock bought when restocking", () => {
+  const receive = (input: Record<string, string> = {}, delta = 6) =>
+    m.adjustStock({ productId, delta, reason: "Delivery", ...input }, desk);
+  const drawer = async () => (await q.getClosingDay(today)).day;
+  const stock = async () => (await q.listAllProducts())[0].quantityOnHand;
+
+  it("takes cash out of the drawer in the currency paid", async () => {
+    const before = await drawer();
+    expect(await receive({ amountPaid: "12.50" })).toEqual({ ok: true });
+    expect(
+      await receive({ amountPaid: "900000", paidCurrency: "LBP" }),
+    ).toEqual({ ok: true });
+    const after = await drawer();
+    expect(after.usd).toBe(before.usd - 1250);
+    expect(after.lbp).toBe(before.lbp - 900_000);
+    expect(after.lines.filter((l) => l.kind === "Expense").at(-1)?.label).toBe(
+      "Stock: Water +6: Delivery",
+    );
+  });
+
+  it("leaves the drawer alone when paid by card, or with no cost", async () => {
+    const before = await drawer();
+    await receive({ amountPaid: "8", method: "card" });
+    await receive({ amountPaid: "  " });
+    const after = await drawer();
+    expect([after.usd, after.lbp]).toEqual([before.usd, before.lbp]);
+    expect(after.other.card).toBe(before.other.card - 800);
+  });
+
+  it("adds no stock when the cost is refused", async () => {
+    const before = await stock();
+    expect(await receive({ amountPaid: "abc" })).toHaveProperty("error");
+    expect(await receive({ amountPaid: "0" })).toHaveProperty("error");
+    expect(await receive({ amountPaid: "5" }, -1)).toHaveProperty("error");
+    expect(await stock()).toBe(before);
+  });
+});
+
+describe("editing a product", () => {
+  const product = async () => (await q.listAllProducts())[0];
+  const edit = async (changes: Record<string, string>, actor?: typeof desk) => {
+    const p = await product();
+    return m.editProduct(
+      { productId: p.id, name: p.name, sku: p.sku, price: "2", lowStockThreshold: 5, ...changes },
+      actor,
+    );
+  };
+
+  it("changes the price for new sales only, and not the stock", async () => {
+    await sell();
+    const before = await product();
+    expect(await edit({ price: "3.25", cost: "1.10" })).toEqual({ ok: true });
+    const after = await product();
+    expect(after).toMatchObject({ priceCents: 325, costCents: 110 });
+    expect(after.quantityOnHand).toBe(before.quantityOnHand);
+    const sold = await db.select().from(s.saleItems).all();
+    expect(sold.every((line) => line.unitPriceCents === 200)).toBe(true);
+  });
+
+  it("is refused for a desk account or a blank price", async () => {
+    expect(await edit({ price: "9" }, desk)).toHaveProperty("error");
+    expect(await edit({ price: " " })).toHaveProperty("error");
+    expect((await product()).priceCents).toBe(325);
+  });
+});

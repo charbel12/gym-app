@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import {
   AddProductDialog,
   AdjustStockDialog,
-  CostDialog,
+  EditProductDialog,
 } from "@/components/inventory/inventory-forms";
 import { MoneyText } from "@/components/money-text";
 import { PageHeader } from "@/components/page-header";
@@ -36,6 +36,8 @@ export default async function InventoryPage({
   const isLow = (p: (typeof all)[number]) =>
     p.active && p.quantityOnHand <= p.lowStockThreshold;
   const lowCount = all.filter(isLow).length;
+  const shown = (cents: number) =>
+    usdCentsToDisplay(cents, settings.currency, settings.usdToLbpRate);
   const term = params.q?.trim().toLowerCase() ?? "";
   const [key, reverse] = (params.sort ?? "").split("-");
   const byName = (a: (typeof all)[number], b: (typeof all)[number]) =>
@@ -159,19 +161,18 @@ export default async function InventoryPage({
                 <span key="price" className="inline-flex items-center justify-end gap-2">
                   <MoneyText cents={p.priceCents} money={settings} />
                   {owner ? (
-                    <CostDialog
-                      key={String(p.costCents)}
-                      productId={p.id}
-                      name={p.name}
-                      cost={
-                        p.costCents === null
-                          ? null
-                          : usdCentsToDisplay(
-                              p.costCents,
-                              settings.currency,
-                              settings.usdToLbpRate,
-                            )
-                      }
+                    <EditProductDialog
+                      // Start the form again after a save.
+                      key={`${p.updatedAt}-${settings.currency}`}
+                      currency={settings.currency}
+                      product={{
+                        id: p.id,
+                        name: p.name,
+                        sku: p.sku,
+                        lowStockThreshold: p.lowStockThreshold,
+                        price: shown(p.priceCents),
+                        cost: p.costCents === null ? null : shown(p.costCents),
+                      }}
                     />
                   ) : null}
                 </span>,
@@ -191,11 +192,19 @@ export default async function InventoryPage({
                   key="stock"
                   className="inline-flex items-center justify-end gap-2"
                 >
-                  <AdjustStockDialog product={p} direction={-1} />
+                  <AdjustStockDialog
+                    product={p}
+                    direction={-1}
+                    currency={settings.currency}
+                  />
                   <span className="w-10 text-center font-semibold">
                     {p.quantityOnHand}
                   </span>
-                  <AdjustStockDialog product={p} direction={1} />
+                  <AdjustStockDialog
+                    product={p}
+                    direction={1}
+                    currency={settings.currency}
+                  />
                 </span>,
               ],
             }))}

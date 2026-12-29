@@ -36,7 +36,8 @@ import {
   reopenDay,
   refundPayment,
   refundSale,
-  setProductCost,
+  editProduct,
+  voidExpense,
   assignSubscription,
   changeCloudPassword,
   changeLocalPassword,
@@ -379,6 +380,9 @@ export async function adjustStockAction(formData: FormData) {
     productId: Number(formData.get("productId")),
     delta: Number(formData.get("delta")),
     reason: String(formData.get("reason") || "Adjustment"),
+    amountPaid: String(formData.get("amountPaid") || ""),
+    paidCurrency: String(formData.get("paidCurrency") || "USD"),
+    method: String(formData.get("method") || "cash"),
   }, who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
@@ -554,13 +558,17 @@ export async function refundPaymentAction(formData: FormData) {
   return result;
 }
 
-export async function setProductCostAction(formData: FormData) {
+export async function editProductAction(formData: FormData) {
   const actor = await requireOwner();
   if ("error" in actor) return actor;
-  const result = await setProductCost(
+  const result = await editProduct(
     {
       productId: Number(formData.get("productId")),
+      name: String(formData.get("name") || ""),
+      sku: String(formData.get("sku") || ""),
+      price: String(formData.get("price") || ""),
       cost: String(formData.get("cost") || ""),
+      lowStockThreshold: Number(formData.get("lowStockThreshold") || "5"),
     },
     who(actor),
   );
@@ -593,6 +601,15 @@ export async function reopenDayAction(formData: FormData) {
   const actor = await requireOwner();
   if ("error" in actor) return actor;
   const result = await reopenDay(String(formData.get("date")), who(actor));
+  if ("error" in result && result.error) return result;
+  await afterMutation();
+  return result;
+}
+
+export async function voidExpenseAction(formData: FormData) {
+  const actor = await requireOwner();
+  if ("error" in actor) return actor;
+  const result = await voidExpense(Number(formData.get("id")), who(actor));
   if ("error" in result && result.error) return result;
   await afterMutation();
   return result;

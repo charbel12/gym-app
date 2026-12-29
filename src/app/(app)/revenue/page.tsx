@@ -132,7 +132,7 @@ export default async function RevenuePage({
           label="Refunds"
           value={formatMoney(revenue.refundTotal, settings)}
         />
-        {/* Only older records: expenses can no longer be added. */}
+        {/* Stock bought, and any older expenses. */}
         {revenue.expenseTotal ? (
           <StatCard
             label="Expenses"

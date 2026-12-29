@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAppMode, isHostedProcess } from "@/data/context";
 import { getSyncStatus } from "@/data/sync";
-import { reopenDayAction } from "@/lib/actions";
+import { reopenDayAction, voidExpenseAction } from "@/lib/actions";
 import { formatLbp, formatUsd } from "@/lib/closing";
 import { isDate } from "@/lib/dates";
 import { getActor, isOwnerRole } from "@/lib/permissions";
@@ -107,6 +107,20 @@ export default async function ClosingPage({
                     <span className="block text-xs whitespace-normal text-subtle">
                       {line.label}
                     </span>
+                    {owner && !closed && line.kind === "Expense" ? (
+                      <ConfirmDialog
+                        trigger="Void"
+                        label={`Void expense: ${line.label}`}
+                        title="Void this expense?"
+                        confirm="Void expense"
+                        action={voidExpenseAction}
+                        fields={{ id: line.key.slice(1) }}
+                        success="Expense voided"
+                      >
+                        For a wrong entry. It stops counting in the drawer. Any
+                        stock received with it stays.
+                      </ConfirmDialog>
+                    ) : null}
                   </span>,
                   line.usd ? formatUsd(line.usd) : "—",
                   line.lbp ? formatLbp(line.lbp) : "—",

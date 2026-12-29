@@ -67,13 +67,14 @@ import {
   gymToday,
   isDate,
 } from "@/lib/dates";
-import { EXPENSE_CATEGORIES } from "@/lib/categories";
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/categories";
 import { closingId, formatLbp, formatUsd, needsNote } from "@/lib/closing";
 import { renewalEnd, subscriptionState } from "@/lib/membership";
 import {
   displayToUsdCents,
   formatMoney,
   normalizeCurrency,
+  usdCentsToDisplay,
 } from "@/lib/money";
 import {
   fullAmount,
@@ -850,6 +851,10 @@ export async function adjustStock(input: {
   productId: number;
   delta: number;
   reason?: string;
+  /** What the gym paid for stock received. Blank records no expense. */
+  amountPaid?: string;
+  paidCurrency?: string;
+  method?: string;
 }, actor: AuditActor = LOCAL_ACTOR) {
   return mutate(async (db) => {
     const delta = valid(stockDelta, input.delta);
@@ -864,6 +869,18 @@ export async function adjustStock(input: {
       (input.reason || "Adjustment").trim(),
     );
     await refreshStock(db, product.id);
+    if (input.amountPaid?.trim()) {
+      if (delta < 0) {
+        throw new UserError("A cost only applies to stock received");
+      }
+      await recordExpense(
+        db,
+        actor,
+        "Stock",
+        `${product.name} +${delta}: ${(input.reason || "Delivery").trim()}`,
+        input,
+      );
+    }
     await audit(db, actor, "stock.adjust", "products", product.id, `${product.name}: ${delta > 0 ? "+" : ""}${delta}${input.reason ? ` (${input.reason})` : ""}`);
     return { ok: true as const };
   });
@@ -1359,28 +1376,39 @@ export async function addExpense(
     if (!category) throw new UserError("Choose a category");
     const description = input.description.trim();
     if (!description) throw new UserError("Say what it was for");
-    const tender = await readTender(input, 0);
-    if (tender.amountCents <= 0) throw new UserError("Enter the amount paid");
-    const ts = nowIso();
-    const expense = await db
-      .insert(expenses)
-      .values({
-        id: newRowId(),
-        gymId: currentGymId(),
-        category,
-        description,
-        ...tender,
-        spentAt: ts,
-        createdBy: actor.email,
-        createdAt: ts,
-        updatedAt: ts,
-      })
-      .returning()
-      .get();
-    await afterWrite(db, "expenses", expense);
-    await audit(db, actor, "expense.add", "expenses", expense.id, `${category}: ${formatMoney(tender.amountCents)}, ${description}`);
+    await recordExpense(db, actor, category, description, input);
     return { ok: true as const };
   });
+}
+
+/** Call inside a transaction. Cash comes out of that day's drawer. */
+async function recordExpense(
+  db: AppDb,
+  actor: AuditActor,
+  category: ExpenseCategory,
+  description: string,
+  input: PaymentInput,
+) {
+  const tender = await readTender(input, 0);
+  if (tender.amountCents <= 0) throw new UserError("Enter the amount paid");
+  const ts = nowIso();
+  const expense = await db
+    .insert(expenses)
+    .values({
+      id: newRowId(),
+      gymId: currentGymId(),
+      category,
+      description,
+      ...tender,
+      spentAt: ts,
+      createdBy: actor.email,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+    .returning()
+    .get();
+  await afterWrite(db, "expenses", expense);
+  await audit(db, actor, "expense.add", "expenses", expense.id, `${category}: ${formatMoney(tender.amountCents)}, ${description}`);
 }
 
 export async function voidExpense(
@@ -1409,26 +1437,58 @@ export async function voidExpense(
   });
 }
 
-export async function setProductCost(
-  input: { productId: number; cost: string },
+/**
+ * Change what a product is called, sells for and costs. Past sales keep their
+ * own prices, and stock changes only through `adjustStock`.
+ */
+export async function editProduct(
+  input: {
+    productId: number;
+    name: string;
+    sku: string;
+    price: string;
+    cost?: string;
+    lowStockThreshold: number;
+  },
   actor: AuditActor = LOCAL_ACTOR,
 ) {
   return mutate(async (db) => {
     if (actor.role === "desk") {
-      throw new UserError("Only an owner can set a cost");
+      throw new UserError("Only an owner can edit a product");
     }
     const product = await requireProduct(db, input.productId);
-    const costCents = input.cost.trim()
-      ? await priceFromDisplay(input.cost)
+    const name = capitalizeName(input.name.trim());
+    const sku = input.sku.trim();
+    if (!name || !sku) throw new UserError("Name and SKU required");
+    if (!input.price.trim()) throw new UserError("Enter the price");
+    const { currency, usdToLbpRate } = await getSettings();
+    // An amount left as it was shown keeps its exact cents, which converting
+    // to pounds and back could change.
+    const read = async (typed: string, cents: number | null) =>
+      cents !== null &&
+      Number(typed) === usdCentsToDisplay(cents, currency, usdToLbpRate)
+        ? cents
+        : priceFromDisplay(typed);
+    const priceCents = await read(input.price, product.priceCents);
+    const costCents = input.cost?.trim()
+      ? await read(input.cost, product.costCents)
       : null;
+    const lowStockThreshold = valid(stockCount, input.lowStockThreshold);
     await qRun(
       db
         .update(products)
-        .set({ costCents, updatedAt: nowIso() })
+        .set({ name, sku, priceCents, costCents, lowStockThreshold, updatedAt: nowIso() })
         .where(eq(products.id, product.id)),
     );
     await afterWrite(db, "products", await requireProduct(db, product.id));
-    await audit(db, actor, "product.cost", "products", product.id, `Cost of ${product.name}: ${costCents === null ? "unknown" : formatMoney(costCents)}`);
+    const changed = [
+      priceCents !== product.priceCents &&
+        `price ${formatMoney(product.priceCents)} to ${formatMoney(priceCents)}`,
+      costCents !== product.costCents &&
+        `cost ${costCents === null ? "unknown" : formatMoney(costCents)}`,
+      name !== product.name && `renamed from ${product.name}`,
+    ].filter(Boolean);
+    await audit(db, actor, "product.edit", "products", product.id, `Edited ${name}${changed.length ? `: ${changed.join(", ")}` : ""}`);
     return { ok: true as const };
   });
 }
